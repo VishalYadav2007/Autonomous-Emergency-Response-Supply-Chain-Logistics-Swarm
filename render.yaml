@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: disaster-response-engine
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: LLM_MODE
+        value: auto
+      - key: SIM_INTERVAL_S
+        value: "30"
