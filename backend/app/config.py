@@ -23,7 +23,7 @@ class Settings:
     llm_mode: str = os.getenv("LLM_MODE", "auto")
     sim_autostart: bool = _bool("SIM_AUTOSTART", True)
     sim_interval_s: float = float(os.getenv("SIM_INTERVAL_S", "25"))
-    seconds_per_sim_minute: float = float(os.getenv("SECONDS_PER_SIM_MINUTE", "1.0"))
+    seconds_per_sim_minute: float = float(os.getenv("SECONDS_PER_SIM_MINUTE", "2.0"))
     data_dir: Path = Path(os.getenv("DATA_DIR", BASE_DIR / "data"))
     static_dir: Path = Path(os.getenv("STATIC_DIR", BASE_DIR / "static"))
     allowed_origins: str = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173")

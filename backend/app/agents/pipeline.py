@@ -340,13 +340,14 @@ async def incident_commander(state: PipelineState, config: RunnableConfig) -> di
                                              "path": route.path if route else []})
 
     def fmt_units(units: list[dict]) -> str:
-        return ", ".join(f"{u['id']} ({u['eta_min']:.0f} min)" for u in units)
+        return ", ".join(f"{u['id']} ({'on site' if u['eta_min'] < 1 else f'{u['eta_min']:.0f} min'})" for u in units)
 
     def check(raw: dict | None) -> tuple[dict, list[str]]:
         if raw and raw.get("order"):
             return {"order": str(raw["order"])}, []
-        where = inc.get("sensor", {}).get("station") or d["name"]
-        parts = [f"{level} {inc['assessment']['hazard'].replace('_', ' ')} alert at {where}, {d['name']}."]
+        station = (inc.get("sensor") or {}).get("station")
+        where = f"at {station}, {d['name']}" if station else f"in {d['name']}"
+        parts = [f"{level} {inc['assessment']['hazard'].replace('_', ' ')} alert {where}."]
         if not dispatching:
             parts.append("No units dispatched; district control room to monitor and issue public advisory.")
         else:
@@ -362,9 +363,9 @@ async def incident_commander(state: PipelineState, config: RunnableConfig) -> di
 
     facts = {"incident": {"district": d["name"], "level": level, "hazard": inc["assessment"]["hazard"],
                           "observation": inc["assessment"]["basis"]},
-             "plan": {"ambulances": [{k: u[k] for k in ("id", "district", "eta_min")} for u in plan["ambulances"]],
-                      "rescue_units": [{k: u[k] for k in ("id", "district", "eta_min")} for u in plan["rescue_units"]],
-                      "shelters": [{k: s.get(k) for k in ("name", "people", "eta_min")} for s in plan["shelters"]],
+             "plan": {"ambulances": [{"id": u["id"], "from": u["district"], "eta_min": round(u["eta_min"])} for u in plan["ambulances"]],
+                      "rescue_units": [{"id": u["id"], "from": u["district"], "eta_min": round(u["eta_min"])} for u in plan["rescue_units"]],
+                      "shelters": [{"name": s["name"], "people": s["people"], "eta_min": round(s.get("eta_min") or 0)} for s in plan["shelters"]],
                       "road_closures": plan["road_closures"], "substitutions": conflicts}}
     step = await _consult(deps, inc["id"], "Incident commander", prompts.INCIDENT_COMMANDER, prompts.COMMANDER_SCHEMA, facts, check,
                           use_llm=dispatching)

@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { MapContainer, TileLayer, Polyline, CircleMarker, Circle, Tooltip, useMap } from 'react-leaflet'
 import { LEVEL_COLOR, HAZARD_LABEL } from '../format'
 
-const KERALA_BOUNDS = [[8.35, 74.95], [12.6, 77.1]]
+const KERALA_BOUNDS = [[8.45, 75.0], [12.55, 77.05]]
 const ZONE_RADIUS = { Yellow: 7000, Orange: 11000, Red: 16000 }
 const ROUTE = '#0B5C7A'
 const EVAC = '#5B3F8C'
@@ -10,7 +10,7 @@ const EVAC = '#5B3F8C'
 function FlyTo({ target }) {
   const map = useMap()
   useEffect(() => {
-    if (target && !map.getBounds().pad(-0.1).contains(target)) map.panTo(target, { duration: 0.6 })
+    if (target && !map.getBounds().contains(target)) map.panTo(target, { duration: 0.6 })
   }, [target, map])
   return null
 }
@@ -18,7 +18,7 @@ function FlyTo({ target }) {
 function FitKerala() {
   const map = useMap()
   useEffect(() => {
-    map.fitBounds(KERALA_BOUNDS, { padding: [8, 8] })
+    map.fitBounds(KERALA_BOUNDS)
   }, [map])
   return null
 }
@@ -49,12 +49,13 @@ export default function OpsMap({ world, sensors, incidents, selected, onSelect }
   if (!world) return <div className="map-empty">Loading map</div>
 
   return (
-    <MapContainer bounds={KERALA_BOUNDS} zoomSnap={0.25} zoomControl={false} className="map">
+    <MapContainer bounds={KERALA_BOUNDS} zoomControl={false} className="map">
       <FitKerala />
       <TileLayer
         url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
         attribution='Basemap &copy; Esri, HERE, Garmin, OpenStreetMap contributors'
         maxZoom={16}
+        detectRetina
       />
       {world.roads.map((r) => (
         <Polyline
