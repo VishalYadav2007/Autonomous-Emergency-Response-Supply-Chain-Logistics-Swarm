@@ -341,13 +341,15 @@ select, input, textarea { border: 1px solid var(--line); border-radius: var(--ra
 .segmented button[aria-pressed='true'] { color: #050608; }
 .log-item:hover { background: var(--panel-2); }
 .level-tag.lvl-Yellow, .level-tag.lvl-Orange { color: #050608; }
-.leaflet-container { background: var(--paper); }
-.leaflet-tooltip.district-label { text-shadow: 0 0 4px #050608, 0 0 4px #050608, 0 0 4px #050608; }
-.legend { background: rgba(13, 16, 21, 0.94); }
-.lg-road { border-color: #475569 !important; }
-.lg-supply { border-color: #94A3B8 !important; }
-.lg-reroute { border-color: var(--yellow) !important; }
-.lg-hub { border-color: #050608 !important; background: #E2E8F0; }
+.leaflet-container { background: #DCE6EC; }
+.leaflet-tooltip.district-label { color: #0F172A; text-shadow: 0 0 4px #fff, 0 0 4px #fff, 0 0 2px #fff; }
+.legend { background: rgba(13, 16, 21, 0.92); color: var(--ink-2); }
+.lg-road { border-color: #64748B !important; }
+.lg-unit { border-color: #0284C7 !important; }
+.lg-evac { border-color: #A855F7 !important; }
+.lg-supply { border-color: #10B981 !important; }
+.lg-reroute { border-color: #F59E0B !important; }
+.lg-hub { border-color: #fff !important; background: #10B981; }
 .order { background: var(--panel-2); }
 .step-done .step-no { color: #050608; }
 .checks { border-left-color: var(--yellow); }

@@ -4,10 +4,10 @@ import { ITEM_LABEL, LEVEL_COLOR, HAZARD_LABEL, minutes } from '../format'
 
 const KARNATAKA_BOUNDS = [[11.5, 73.8], [17.9, 78.2]]
 const ZONE_RADIUS = { Yellow: 7000, Orange: 11000, Red: 16000 }
-const ROUTE = '#E2E8F0'
-const EVAC = '#94A3B8'
-const SUPPLY_ROUTE = '#94A3B8'
-const REROUTE_COLOR = '#EAB308'
+const ROUTE = '#0284C7'
+const EVAC = '#A855F7'
+const SUPPLY_ROUTE = '#10B981'
+const REROUTE_COLOR = '#F59E0B'
 
 function FlyTo({ target }) {
   const map = useMap()
@@ -59,10 +59,9 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
     <MapContainer bounds={KARNATAKA_BOUNDS} zoomControl={false} className="map">
       <FitKarnataka />
       <TileLayer
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        attribution='&copy; OpenStreetMap contributors &copy; CARTO'
+        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+        attribution="Basemap &copy; Esri, HERE, Garmin, OpenStreetMap contributors"
         maxZoom={16}
-        detectRetina
       />
       {world.roads.map((r) => (
         <Polyline
@@ -70,7 +69,7 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
           positions={[pos[r.a], pos[r.b]]}
           pathOptions={r.blocked
             ? { color: LEVEL_COLOR.Red, weight: 4, dashArray: '2 7', lineCap: 'round' }
-            : { color: '#475569', weight: 2.5, opacity: 0.9 }}
+            : { color: '#475569', weight: 2.5, opacity: 0.78 }}
         >
           <Tooltip sticky>
             {r.id}: {r.km} km{r.ghat ? ', ghat road' : ''}
@@ -142,8 +141,8 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
       ))}
 
       {world.districts.map((d) => (
-        <CircleMarker key={d.code} center={[d.lat, d.lon]} radius={3.5}
-          pathOptions={{ color: '#050608', weight: 1.5, fillColor: '#F8FAFC', fillOpacity: 1 }}>
+        <CircleMarker key={d.code} center={[d.lat, d.lon]} radius={4}
+          pathOptions={{ color: '#0F172A', weight: 1.5, fillColor: '#FFFFFF', fillOpacity: 1 }}>
           <Tooltip permanent direction="right" offset={[6, 0]} className="district-label">{d.name}</Tooltip>
         </CircleMarker>
       ))}
