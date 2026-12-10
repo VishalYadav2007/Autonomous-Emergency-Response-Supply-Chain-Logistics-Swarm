@@ -1,8 +1,8 @@
 export const LEVEL_COLOR = {
-  Green: '#2E7D4F',
-  Yellow: '#D4A900',
-  Orange: '#E26A0C',
-  Red: '#C42B2B',
+  Green: '#22C55E',
+  Yellow: '#EAB308',
+  Orange: '#EAB308',
+  Red: '#EF4444',
 }
 
 export const HAZARD_LABEL = {

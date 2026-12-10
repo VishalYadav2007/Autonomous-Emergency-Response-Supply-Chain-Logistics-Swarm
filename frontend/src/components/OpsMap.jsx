@@ -4,10 +4,10 @@ import { ITEM_LABEL, LEVEL_COLOR, HAZARD_LABEL, minutes } from '../format'
 
 const KARNATAKA_BOUNDS = [[11.5, 73.8], [17.9, 78.2]]
 const ZONE_RADIUS = { Yellow: 7000, Orange: 11000, Red: 16000 }
-const ROUTE = '#0B5C7A'
-const EVAC = '#5B3F8C'
-const SUPPLY_ROUTE = '#0E7C66'
-const REROUTE_COLOR = '#B45309'
+const ROUTE = '#E2E8F0'
+const EVAC = '#94A3B8'
+const SUPPLY_ROUTE = '#94A3B8'
+const REROUTE_COLOR = '#EAB308'
 
 function FlyTo({ target }) {
   const map = useMap()
@@ -59,8 +59,8 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
     <MapContainer bounds={KARNATAKA_BOUNDS} zoomControl={false} className="map">
       <FitKarnataka />
       <TileLayer
-        url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-        attribution='Basemap &copy; Esri, HERE, Garmin, OpenStreetMap contributors'
+        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        attribution='&copy; OpenStreetMap contributors &copy; CARTO'
         maxZoom={16}
         detectRetina
       />
@@ -70,7 +70,7 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
           positions={[pos[r.a], pos[r.b]]}
           pathOptions={r.blocked
             ? { color: LEVEL_COLOR.Red, weight: 4, dashArray: '2 7', lineCap: 'round' }
-            : { color: '#7D8A96', weight: 2.5, opacity: 0.7 }}
+            : { color: '#475569', weight: 2.5, opacity: 0.9 }}
         >
           <Tooltip sticky>
             {r.id}: {r.km} km{r.ghat ? ', ghat road' : ''}
@@ -130,7 +130,7 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
           radius={4.5}
           pathOptions={{
             color: '#fff', weight: 1.5, fillOpacity: 1,
-            fillColor: s.latest ? LEVEL_COLOR[s.latest.level] : '#A9B4BD',
+            fillColor: s.latest ? LEVEL_COLOR[s.latest.level] : '#475569',
           }}
         >
           <Tooltip>
@@ -143,7 +143,7 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
 
       {world.districts.map((d) => (
         <CircleMarker key={d.code} center={[d.lat, d.lon]} radius={3.5}
-          pathOptions={{ color: '#16212B', weight: 1.5, fillColor: '#fff', fillOpacity: 1 }}>
+          pathOptions={{ color: '#050608', weight: 1.5, fillColor: '#F8FAFC', fillOpacity: 1 }}>
           <Tooltip permanent direction="right" offset={[6, 0]} className="district-label">{d.name}</Tooltip>
         </CircleMarker>
       ))}
