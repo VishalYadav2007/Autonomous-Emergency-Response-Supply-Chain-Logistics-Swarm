@@ -7,8 +7,10 @@ const LEVELS = ['Yellow', 'Orange', 'Red']
 export default function ReportDialog({ open, onClose, world, sensors, onSubmitted }) {
   const ref = useRef(null)
   const [mode, setMode] = useState('report')
-  const [form, setForm] = useState({ district: 'EKM', hazard: 'flood', level: 'Red', note: '', reporter: '' })
-  const [reading, setReading] = useState({ sensor_id: 'RG-ALV', value: '' })
+  const [form, setForm] = useState({ district: 'BLR', hazard: 'flood', level: 'Red', note: '', reporter: '' })
+  const [reading, setReading] = useState({ sensor_id: 'RG-MYR', value: '' })
+
+  const [formError, setFormError] = useState('')
 
   useEffect(() => {
     const d = ref.current
@@ -17,13 +19,26 @@ export default function ReportDialog({ open, onClose, world, sensors, onSubmitte
     if (!open && d.open) d.close()
   }, [open])
 
+  const handleClose = () => {
+    setFormError('')
+    onClose()
+  }
+
   const sensor = sensors.find((s) => s.id === reading.sensor_id)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
 
   const submit = (e) => {
     e.preventDefault()
+    setFormError('')
+    if (mode === 'reading') {
+      const val = Number(reading.value)
+      if (!Number.isFinite(val) || val < 0 || val > 1000) {
+        setFormError('Reading must be between 0 and 1000.')
+        return
+      }
+    }
     const pending = mode === 'report'
-      ? api.reportIncident(form).then((inc) => ({ incident: inc }))
+      ? api.reportIncident({ ...form, note: form.note.trim(), reporter: form.reporter.trim() }).then((inc) => ({ incident: inc }))
       : api.submitReading({ sensor_id: reading.sensor_id, value: Number(reading.value) }).then((res) => (
         res.incident
           ? { incident: res.incident }
@@ -35,16 +50,16 @@ export default function ReportDialog({ open, onClose, world, sensors, onSubmitte
     onClose()
   }
   return (
-    <dialog ref={ref} className="dialog" onClose={onClose} aria-labelledby="report-title">
+    <dialog ref={ref} className="dialog" onClose={handleClose} aria-labelledby="report-title">
       <form onSubmit={submit}>
         <header className="dialog-head">
           <h2 id="report-title">Report incident</h2>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn btn-quiet" onClick={handleClose}>Cancel</button>
         </header>
 
         <div className="segmented" role="group" aria-label="Report type">
-          <button type="button" aria-pressed={mode === 'report'} onClick={() => setMode('report')}>Field report</button>
-          <button type="button" aria-pressed={mode === 'reading'} onClick={() => setMode('reading')}>Gauge reading</button>
+          <button type="button" aria-pressed={mode === 'report'} onClick={() => { setMode('report'); setFormError('') }}>Field report</button>
+          <button type="button" aria-pressed={mode === 'reading'} onClick={() => { setMode('reading'); setFormError('') }}>Gauge reading</button>
         </div>
 
         {mode === 'report' ? (
@@ -78,7 +93,7 @@ export default function ReportDialog({ open, onClose, world, sensors, onSubmitte
                 placeholder="Water entering houses near the market road, about 60 families stranded" />
             </label>
             <label>Reported by
-              <input value={form.reporter} onChange={set('reporter')} maxLength={80} placeholder="Village officer, Paravur" />
+              <input value={form.reporter} onChange={set('reporter')} maxLength={80} placeholder="Village officer, Mysuru" />
             </label>
           </div>
         ) : (
@@ -101,6 +116,8 @@ export default function ReportDialog({ open, onClose, world, sensors, onSubmitte
             </p>
           </div>
         )}
+
+        {formError && <p className="error" role="alert">{formError}</p>}
 
         <footer className="dialog-foot">
           <button className="btn btn-primary">

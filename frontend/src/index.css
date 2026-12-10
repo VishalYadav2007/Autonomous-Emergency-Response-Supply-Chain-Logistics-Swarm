@@ -3,7 +3,7 @@
   --panel: #FFFFFF;
   --ink: #16212B;
   --ink-2: #3D4B57;
-  --muted: #64717C;
+  --muted: #515E69;
   --line: #D3DBE0;
   --line-soft: #E6EBEE;
   --accent: #0B5C7A;
@@ -75,7 +75,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .figures dt { font-size: 0.75rem; color: var(--muted); }
 .figures dd { margin: 0; font-size: 1.05rem; font-weight: 700; }
 .fig-red { color: var(--red); }
-.fig-orange { color: var(--orange); }
+.fig-orange { color: #B84A00; }
+.fig-supply { color: #0B6B57; }
+.fig-reroute { color: #9A4100; }
 
 /* ---------- workspace ---------- */
 .workspace {
@@ -147,14 +149,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .lg-closed { border-color: var(--red) !important; border-top-style: dotted !important; }
 .lg-unit { border-color: var(--accent) !important; border-top-width: 4px !important; }
 .lg-evac { border-color: var(--evac) !important; border-top-style: dashed !important; }
+.lg-supply { border-color: #0E7C66 !important; border-top-width: 4px !important; }
+.lg-reroute { border-color: #B45309 !important; border-top-style: dashed !important; border-top-width: 4px !important; }
+.lg-hub { width: 10px !important; height: 10px !important; border: 2px solid #fff !important; border-radius: 50%; background: #0E7C66; }
 
 /* ---------- side panel ---------- */
-.tabs { display: flex; border-bottom: 1px solid var(--line); padding: 0 0.9rem; gap: 1.2rem; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); padding: 0 0.9rem; gap: 0.9rem; overflow-x: auto; }
 .tabs button {
   border: 0; background: none; padding: 0.7rem 0 0.55rem; cursor: pointer; font-weight: 600; color: var(--muted);
-  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.35rem;
 }
 .tabs button[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--ink); }
+.tab-badge {
+  background: var(--accent-soft); color: var(--accent); font-size: 0.72rem; font-weight: 700;
+  padding: 0.05rem 0.4rem; border-radius: 999px;
+}
 .side-body { overflow-y: auto; flex: 1; }
 
 .detail-empty { padding: 1.5rem 1.1rem; }
@@ -197,7 +206,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .step-done .step-no { background: var(--ink); border-color: var(--ink); color: #fff; }
 .step-running .step-no { border-color: var(--accent); color: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
-.step-skipped { opacity: 0.6; }
+.step-skipped { opacity: 0.72; }
 .step-head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
 .step-head h4 { font-size: 0.95rem; }
 .step-meta { font-size: 0.78rem; color: var(--muted); text-align: right; }
@@ -273,3 +282,57 @@ select, input, textarea { border: 1px solid var(--line); border-radius: var(--ra
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ---------- supply chain & agent feed ---------- */
+.supply-panel section { padding: 0.9rem 1.1rem; border-bottom: 1px solid var(--line-soft); }
+.supply-panel section:last-child { border-bottom: 0; }
+.supply-panel h3 { font-size: 0.95rem; margin-bottom: 0.55rem; }
+.supply-actions { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+
+.disp-tag, .prio-tag {
+  display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0.08rem 0.42rem;
+  border-radius: 3px; text-transform: uppercase; letter-spacing: 0.02em; margin-top: 0.2rem;
+}
+.disp-en_route { background: #DFF3EE; color: #095848; }
+.disp-rerouted { background: #FEF0D8; color: #8A3A00; }
+.disp-blocked_no_route, .disp-blocked { background: #FDE4E4; color: #9E1C1C; }
+.disp-delivered { background: #E9EEF2; color: #2D3B47; }
+.disp-partial { background: #FEF0D8; color: #8A3A00; }
+.disp-coordinating, .disp-pending { background: var(--accent-soft); color: var(--accent); }
+
+.prio-critical { background: #9E1C1C; color: #fff; }
+.prio-high { background: #B84A00; color: #fff; }
+.prio-normal { background: #E2E8EE; color: #16212B; }
+
+.route-path { font-size: 0.82rem; font-weight: 600; }
+.reroute-note { color: #8A3A00; }
+.table tr.is-rerouted td { background: #FFFBF3; }
+.table tr.is-blocked td { background: #FFF5F5; }
+
+.req-list, .warehouses { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.65rem; }
+.req-item, .wh-card { border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 0.6rem 0.75rem; background: #FAFCFD; }
+.req-head, .wh-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; }
+.wh-items { display: grid; gap: 0.4rem; }
+.wh-item { font-size: 0.83rem; }
+
+.agent-feed-wrap { display: flex; flex-direction: column; height: 100%; }
+.feed-head { padding: 0.85rem 1.1rem 0.5rem; }
+.feed-head h3 { font-size: 0.98rem; margin-bottom: 0.15rem; }
+.feed-head p { font-size: 0.82rem; }
+.feed-filters { margin: 0.35rem 1.1rem 0.65rem; flex-wrap: wrap; }
+.feed-filters button { font-size: 0.75rem; padding: 0.28rem 0.35rem; }
+
+.thought-feed { list-style: none; margin: 0; padding: 0 1.1rem 1rem; display: grid; gap: 0.6rem; overflow-y: auto; }
+.thought-card {
+  border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius);
+  padding: 0.6rem 0.75rem; background: var(--panel);
+}
+.thought-card.phase-watchdog_reroute { border-left-color: #B45309; background: #FFFDF8; }
+.thought-card.phase-hazard_scan, .thought-card.phase-hazard_trigger, .thought-card.phase-corridor_alert { border-left-color: #C42B2B; }
+.thought-card.phase-inventory_match { border-left-color: #0E7C66; }
+.thought-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.thought-agent { font-weight: 700; font-size: 0.88rem; color: var(--ink); }
+.thought-time { font-size: 0.76rem; color: var(--muted); }
+.thought-meta { display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--muted); margin: 0.1rem 0 0.35rem; }
+.thought-summary { font-size: 0.86rem; font-weight: 600; color: var(--ink); }
+.thought-reason { font-size: 0.81rem; color: var(--ink-2); margin-top: 0.2rem; }

@@ -5,7 +5,7 @@ warning or danger marks, roughly like a heavy monsoon week.
 """
 import random
 
-from app.data.kerala import DISTRICTS, SENSORS
+from app.data.karnataka import DISTRICTS, SENSORS
 from app.engine import risk
 
 BAND_WEIGHTS = [0.30, 0.30, 0.25, 0.15]  # Green, Yellow, Orange, Red

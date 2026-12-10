@@ -1,4 +1,4 @@
-HAZARD_ANALYST = """You are the hazard analyst in the Kerala State Emergency Operations Centre.
+HAZARD_ANALYST = """You are the hazard analyst in the Karnataka State Emergency Operations Centre.
 You receive one observation (a gauge reading or a field report) plus the rule-based
 classification for it. Review it and decide on the alert level and immediate measures.
 

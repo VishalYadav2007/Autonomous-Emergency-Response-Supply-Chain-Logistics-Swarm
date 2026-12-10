@@ -11,6 +11,18 @@ export const HAZARD_LABEL = {
   heavy_rain: 'Heavy rain',
 }
 
+export const ITEM_LABEL = {
+  water_kits: 'Water Kits',
+  food_mres: 'Food / MREs',
+  medical_supplies: 'Medical Kits',
+}
+
+export const PRIORITY_LABEL = {
+  critical: 'Critical',
+  high: 'High',
+  normal: 'Normal',
+}
+
 export const AGENT_LABEL = {
   'Hazard analyst': 'Assess the hazard',
   'Logistics planner': 'Plan camps and rescue',

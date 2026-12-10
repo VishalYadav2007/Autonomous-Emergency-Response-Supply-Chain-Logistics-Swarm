@@ -8,7 +8,9 @@ const initial = {
   incidents: [],
   stats: null,
   llm: null,
+  services: null,
   simulation: null,
+  thoughts: [],
 }
 
 function upsert(list, incident) {
@@ -16,13 +18,39 @@ function upsert(list, incident) {
   return [incident, ...rest].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 80)
 }
 
+function upsertThought(list, thought) {
+  const rest = list.filter((t) => t.id !== thought.id)
+  return [thought, ...rest].slice(0, 80)
+}
+
+function upsertRequest(supply, req) {
+  if (!supply) return supply
+  const rest = (supply.requests || []).filter((r) => r.id !== req.id)
+  return { ...supply, requests: [req, ...rest].slice(0, 40) }
+}
+
+function upsertDispatch(supply, disp) {
+  if (!supply) return supply
+  const rest = (supply.dispatches || []).filter((d) => d.id !== disp.id)
+  return { ...supply, dispatches: [disp, ...rest].slice(0, 50) }
+}
+
 function reducer(state, msg) {
   switch (msg.type) {
     case 'connected':
       return { ...state, connected: msg.value }
     case 'snapshot':
-      return { ...state, world: msg.world, sensors: msg.sensors, incidents: msg.incidents,
-        stats: msg.stats, llm: msg.llm, simulation: msg.simulation }
+      return {
+        ...state,
+        world: msg.world,
+        sensors: msg.sensors,
+        incidents: msg.incidents,
+        stats: msg.stats,
+        llm: msg.llm,
+        services: msg.services || null,
+        simulation: msg.simulation,
+        thoughts: msg.world?.supply?.agent_thoughts || [],
+      }
     case 'incident.started':
       return { ...state, incidents: upsert(state.incidents, msg.incident) }
     case 'incident.completed': {
@@ -43,7 +71,24 @@ function reducer(state, msg) {
         }),
       }
     case 'world':
-      return { ...state, world: msg.world }
+      return {
+        ...state,
+        world: msg.world,
+        thoughts: msg.world?.supply?.agent_thoughts || state.thoughts,
+      }
+    case 'agent.thought':
+      return { ...state, thoughts: upsertThought(state.thoughts, msg.thought) }
+    case 'supply.request.started':
+    case 'supply.request.completed':
+      return {
+        ...state,
+        world: state.world ? { ...state.world, supply: upsertRequest(state.world.supply, msg.request) } : state.world,
+      }
+    case 'supply.dispatch.rerouted':
+      return {
+        ...state,
+        world: state.world ? { ...state.world, supply: upsertDispatch(state.world.supply, msg.dispatch) } : state.world,
+      }
     case 'reading':
       return {
         ...state,

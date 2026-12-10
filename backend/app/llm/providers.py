@@ -5,8 +5,15 @@ import time
 from dataclasses import dataclass
 
 import httpx
+from google import genai
+from google.genai import types
 
 log = logging.getLogger(__name__)
+_SECRET_RE = re.compile(r"(AIza[0-9A-Za-z_-]{10,}|AQ\.[0-9A-Za-z_-]{10,}|(?<=key=)[^&\s]+)")
+
+
+def _safe_err(exc: Exception) -> str:
+    return _SECRET_RE.sub("[REDACTED]", str(exc))[:240]
 
 
 class ProviderError(Exception):
@@ -39,45 +46,58 @@ def _parse_json(text: str) -> dict:
 
 class GeminiProvider:
     name = "gemini"
-    url = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     def __init__(self, api_key: str, model: str, timeout: float = 25):
-        self.api_key = api_key
+        self.api_key = api_key.strip()
         self.model = model
-        self.client = httpx.AsyncClient(timeout=timeout)
+        self.timeout = timeout
+        self._client = (
+            genai.Client(
+                api_key=self.api_key,
+                http_options=types.HttpOptions(timeout=max(1000, int(timeout * 1000))),
+            )
+            if self.api_key
+            else None
+        )
 
     @property
     def configured(self) -> bool:
-        return bool(self.api_key)
+        return bool(self.api_key and self._client is not None)
 
     async def complete(self, system: str, prompt: str, schema: dict | None = None) -> Completion:
-        body = {
-            "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json",
-                                 "maxOutputTokens": 2048},
+        if not self.configured:
+            raise ProviderError("gemini not configured")
+        cfg_kwargs: dict = {
+            "system_instruction": system,
+            "temperature": 0.2,
+            "response_mime_type": "application/json",
+            "max_output_tokens": 2048,
         }
         if schema:
-            body["generationConfig"]["responseJsonSchema"] = schema
+            cfg_kwargs["response_json_schema"] = schema
         if self.model.startswith("gemini-2.5"):
             # Short structured answers; skip the hidden reasoning budget to keep latency low.
-            body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": 0}
+            cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+        config = types.GenerateContentConfig(**cfg_kwargs)
         t0 = time.perf_counter()
         try:
-            r = await self.client.post(self.url.format(model=self.model), json=body,
-                                       headers={"x-goog-api-key": self.api_key})
-        except httpx.HTTPError as e:
-            raise ProviderError(f"gemini unreachable: {e}") from e
-        if r.status_code != 200:
-            raise ProviderError(f"gemini HTTP {r.status_code}: {r.text[:200]}")
-        try:
-            text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        except (KeyError, IndexError) as e:
-            raise ProviderError("gemini returned no candidates") from e
+            resp = await self._client.aio.models.generate_content(
+                model=self.model,
+                contents=prompt,
+                config=config,
+            )
+        except Exception as e:
+            raise ProviderError(f"gemini error ({type(e).__name__}): {_safe_err(e)}") from e
+        text = getattr(resp, "text", None) or ""
+        if not text:
+            raise ProviderError("gemini returned empty response")
         return Completion(_parse_json(text), self.name, self.model, int((time.perf_counter() - t0) * 1000))
 
     async def ping(self) -> bool:
         return self.configured
+
+    async def close(self) -> None:
+        return None
 
 
 class OllamaProvider:
@@ -119,6 +139,9 @@ class OllamaProvider:
         except Exception:
             return False
 
+    async def close(self) -> None:
+        await self.client.aclose()
+
 
 class LLMRouter:
     """Tries providers in order. Returns None when every provider fails, so the
@@ -131,8 +154,22 @@ class LLMRouter:
 
     async def refresh(self) -> dict[str, bool]:
         for p in self.providers:
+            # Skip redundant local Ollama probes when auto mode already has an active primary provider.
+            if (
+                self.mode == "auto"
+                and p.name == "ollama"
+                and any(self.available.get(prev.name) for prev in self.providers if prev is not p)
+            ):
+                self.available[p.name] = False
+                continue
             self.available[p.name] = p.configured and await p.ping()
         return self.available
+
+    async def close(self) -> None:
+        for p in self.providers:
+            close_fn = getattr(p, "close", None)
+            if close_fn:
+                await close_fn()
 
     def order(self) -> list:
         if self.mode == "rules":

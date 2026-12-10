@@ -11,7 +11,7 @@ function UnitTable({ caption, units }) {
   return (
     <table className="table">
       <caption>{caption}</caption>
-      <thead><tr><th>Unit</th><th>Base</th><th>Status</th></tr></thead>
+      <thead><tr><th scope="col">Unit</th><th scope="col">Base</th><th scope="col">Status</th></tr></thead>
       <tbody>
         {units.map((u) => (
           <tr key={u.id} className={u.status === 'dispatched' ? 'is-out' : ''}>
@@ -55,7 +55,7 @@ export default function Resources({ world }) {
           {closed.map((r) => (
             <li key={r.id}>
               <span><strong>{names[r.a]} to {names[r.b]}</strong><span className="sub">{r.reason}</span></span>
-              <button className="btn btn-quiet" onClick={() => toggle(r.id, false)}>Reopen</button>
+              <button type="button" className="btn btn-quiet" aria-label={`Reopen road ${r.id}`} onClick={() => toggle(r.id, false)}>Reopen</button>
             </li>
           ))}
         </ul>

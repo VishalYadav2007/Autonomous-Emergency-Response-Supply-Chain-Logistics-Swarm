@@ -19,7 +19,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, StateGraph
 
 from app.agents import prompts
-from app.data.kerala import DISTRICTS
+from app.data.karnataka import DISTRICTS
 from app.engine import risk
 from app.engine.world import World
 from app.llm.providers import LLMRouter

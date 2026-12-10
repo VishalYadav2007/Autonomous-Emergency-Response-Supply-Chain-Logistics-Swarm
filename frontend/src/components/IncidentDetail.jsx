@@ -91,7 +91,7 @@ function Assignments({ plan }) {
       {units.length > 0 && (
         <table className="table">
           <caption>Units sent</caption>
-          <thead><tr><th>Unit</th><th>Type</th><th>From</th><th className="num">ETA</th></tr></thead>
+          <thead><tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">From</th><th scope="col" className="num">ETA</th></tr></thead>
           <tbody>
             {units.map((u) => (
               <tr key={u.id}>
@@ -105,7 +105,7 @@ function Assignments({ plan }) {
       {plan.shelters.length > 0 && (
         <table className="table">
           <caption>Relief camps</caption>
-          <thead><tr><th>Camp</th><th className="num">People</th><th className="num">Travel</th></tr></thead>
+          <thead><tr><th scope="col">Camp</th><th scope="col" className="num">People</th><th scope="col" className="num">Travel</th></tr></thead>
           <tbody>
             {plan.shelters.map((s) => (
               <tr key={s.id}>

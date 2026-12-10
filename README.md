@@ -1,6 +1,6 @@
 # Disaster Response Engine
 
-Flood and landslide response console for Kerala. Gauge readings and field reports go through a
+Flood and landslide response console for Karnataka. Gauge readings and field reports go through a
 four-step agent pipeline that classifies the hazard, books relief camp places, assigns ambulances
 and rescue units, and issues a dispatch order. Every model decision is checked against the real
 availability of units, camps and roads before anything is committed.
@@ -14,7 +14,7 @@ availability of units, camps and roads before anything is committed.
 
 ## What it does
 
-- Simulates a gauge network of 7 river stations and 8 rain stations across Kerala. Readings above a
+- Simulates a gauge network of 7 river stations and 8 rain stations across Karnataka. Readings above a
   station's warning mark open an incident; an operator can also file a field report or enter a gauge
   reading by hand.
 - Classifies each observation with the IMD 24-hour rainfall bands (64.5 / 115.6 / 204.5 mm) and the
@@ -62,7 +62,7 @@ four-agent decision takes 5 to 8 seconds once the model is loaded.
 |---|---|
 | ![Field report form](docs/screenshots/03-report-input.png) **Input:** field report | ![Pipeline running](docs/screenshots/04-pipeline-running.png) Agents working through the report |
 | ![Report output](docs/screenshots/05-report-output.png) **Output:** dispatch order, units, camps, routes | ![Decision trace](docs/screenshots/02-decision-trace.png) Decision trace with validator corrections |
-| ![Resources](docs/screenshots/06-resources.png) Road closures, camp occupancy, unit status | ![Reroute](docs/screenshots/07-reroute.png) Ernakulam to Thrissur closed: units detour via Malappuram |
+| ![Resources](docs/screenshots/06-resources.png) Road closures, camp occupancy, unit status | ![Reroute](docs/screenshots/07-reroute.png) Bengaluru to Mysuru closed: units detour via Chikkamagaluru |
 | ![Gauge input](docs/screenshots/08-gauge-input.png) **Input:** manual rain gauge reading | ![Gauge output](docs/screenshots/09-gauge-output.png) **Output:** 236 mm at Peermade becomes a Red landslide alert |
 | ![API docs](docs/screenshots/10-api-docs.png) REST API (OpenAPI) | ![Mobile](docs/screenshots/11-mobile.png) Narrow screens |
 
@@ -75,7 +75,7 @@ four-agent decision takes 5 to 8 seconds once the model is loaded.
 | `GET` | `/api/incidents` | Incident history (`limit`, `district`, `level` filters) |
 | `GET` | `/api/incidents/{id}` | One incident with its full trace |
 | `GET` | `/api/snapshot` | Units, camps, roads, gauges, model status |
-| `POST` | `/api/roads/{id}` | Close or reopen a road, e.g. `EKM-TSR` |
+| `POST` | `/api/roads/{id}` | Close or reopen a road, e.g. `BLR-MYS` |
 | `POST` | `/api/simulation` | Pause or resume the gauge feed |
 | `WS` | `/ws/live` | Live stream: `snapshot`, `incident.started`, `incident.step`, `incident.completed`, `world` |
 
@@ -85,9 +85,9 @@ Example, run locally with Ollama:
 
 ```bash
 curl -X POST http://localhost:8020/api/incidents -H "Content-Type: application/json" -d '{
-  "district": "KTM", "hazard": "flood", "level": "Red",
-  "note": "Meenachil over the bank at Kumarakom, 40 houses flooded",
-  "reporter": "Village officer, Kumarakom"
+  "district": "MYS", "hazard": "flood", "level": "Red",
+  "note": "Kaveri over the bank at Srirangapatna, 40 houses flooded",
+  "reporter": "Village officer, Srirangapatna"
 }'
 ```
 
@@ -95,23 +95,23 @@ Response (trimmed):
 
 ```json
 {
-  "id": "KL-1209-0001",
+  "id": "KA-1209-0001",
   "level": "Red",
   "status": "dispatched",
-  "order": "Flood incident in Kottayam district, Meenachil over the bank at Kumarakom, 40 houses flooded. Ambulance AMB-KTM-01 is on site, AMB-EKM-01 arriving in 1 hour 5 minutes. Rescue units BOAT-KTM-01 is on site, BOAT-ALP-01 arriving in 50 minutes. Road closure: IDK-KTM.",
+  "order": "Flood incident in Mysuru district, Kaveri over the bank at Srirangapatna, 40 houses flooded. Ambulance AMB-MYS-01 is on site, AMB-BLR-01 arriving in 2 hours 40 minutes. Rescue units BOAT-MYS-01 is on site, BOAT-MGL-01 arriving in 7 hours. Road closure: CKM-SHM.",
   "plan": {
     "ambulances": [
-      { "id": "AMB-KTM-01", "district": "KTM", "eta_min": 0.0, "path": ["KTM"] },
-      { "id": "AMB-EKM-01", "district": "EKM", "eta_min": 70.9, "path": ["EKM", "KTM"] }
+      { "id": "AMB-MYS-01", "district": "MYS", "eta_min": 0.0, "path": ["MYS"] },
+      { "id": "AMB-BLR-01", "district": "BLR", "eta_min": 160.0, "path": ["BLR", "MYS"] }
     ],
-    "rescue_units": [{ "id": "BOAT-KTM-01", "eta_min": 0.0 }, { "id": "BOAT-ALP-01", "eta_min": 50.2 }],
-    "shelters": [{ "id": "SH-KTM-01", "people": 350 }, { "id": "SH-EKM-01", "people": 29 }],
-    "road_closures": ["IDK-KTM"]
+    "rescue_units": [{ "id": "BOAT-MYS-01", "eta_min": 0.0 }, { "id": "BOAT-MGL-01", "eta_min": 404.0 }],
+    "shelters": [{ "id": "SH-MYS-01", "people": 130 }, { "id": "SH-BLR-01", "people": 249 }],
+    "road_closures": ["CKM-SHM"]
   },
   "trace": [
     { "agent": "Hazard analyst", "provider": "ollama", "latency_ms": 1783, "notes": [] },
     { "agent": "Logistics planner", "provider": "ollama", "latency_ms": 2186,
-      "notes": ["SH-KTM-01 limited to 350 people (350 free places)", "Placed 29 more people at SH-EKM-01"] },
+      "notes": ["SH-MYS-01 limited to 130 people (130 free places)", "Placed 249 more people at SH-BLR-01"] },
     { "agent": "Medical officer", "provider": "ollama", "latency_ms": 3583, "notes": [] },
     { "agent": "Incident commander", "provider": "ollama", "latency_ms": 1902, "notes": [] }
   ],
@@ -119,8 +119,8 @@ Response (trimmed):
 }
 ```
 
-Here the model put all 379 evacuees in the Kottayam camp, which had 350 free places. The validator
-capped it at 350 and moved the other 29 to the next nearest camp.
+Here the model put all 379 evacuees in the Mysuru camp, which had 130 free places. The validator
+capped it at 130 and moved the other 249 to the next nearest camp.
 
 ## Run locally
 
@@ -178,7 +178,7 @@ level), concurrent incidents not sharing units, and the HTTP and WebSocket API.
 
 ```
 backend/app/
-  data/kerala.py        districts, roads, gauges, units, camps
+  data/karnataka.py     districts, roads, gauges, units, camps
   engine/risk.py        IMD rainfall bands, river marks, evacuee and unit rules
   engine/routing.py     road graph and Dijkstra with closures
   engine/world.py       unit availability, camp occupancy, closures over time

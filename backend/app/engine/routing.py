@@ -1,7 +1,7 @@
 import heapq
 from dataclasses import dataclass, field
 
-from app.data.kerala import ROADS
+from app.data.karnataka import ROADS
 
 AVG_SPEED_KMPH = 55
 GHAT_SPEED_KMPH = 35

@@ -1,11 +1,13 @@
-import { useEffect, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { MapContainer, TileLayer, Polyline, CircleMarker, Circle, Tooltip, useMap } from 'react-leaflet'
-import { LEVEL_COLOR, HAZARD_LABEL } from '../format'
+import { ITEM_LABEL, LEVEL_COLOR, HAZARD_LABEL, minutes } from '../format'
 
-const KERALA_BOUNDS = [[8.45, 75.0], [12.55, 77.05]]
+const KARNATAKA_BOUNDS = [[11.5, 73.8], [17.9, 78.2]]
 const ZONE_RADIUS = { Yellow: 7000, Orange: 11000, Red: 16000 }
 const ROUTE = '#0B5C7A'
 const EVAC = '#5B3F8C'
+const SUPPLY_ROUTE = '#0E7C66'
+const REROUTE_COLOR = '#B45309'
 
 function FlyTo({ target }) {
   const map = useMap()
@@ -15,15 +17,15 @@ function FlyTo({ target }) {
   return null
 }
 
-function FitKerala() {
+function FitKarnataka() {
   const map = useMap()
   useEffect(() => {
-    map.fitBounds(KERALA_BOUNDS)
+    map.fitBounds(KARNATAKA_BOUNDS)
   }, [map])
   return null
 }
 
-export default function OpsMap({ world, sensors, incidents, selected, onSelect }) {
+export default memo(function OpsMap({ world, sensors, incidents, selected, onSelect }) {
   const pos = useMemo(() => {
     const p = {}
     world?.districts.forEach((d) => { p[d.code] = [d.lat, d.lon] })
@@ -45,12 +47,17 @@ export default function OpsMap({ world, sensors, incidents, selected, onSelect }
   const zones = incidents.filter((i) => i.level !== 'Green' && i.status !== 'monitoring').slice(0, 10)
   const unitRoutes = selected?.plan ? [...selected.plan.ambulances, ...selected.plan.rescue_units] : []
   const evacRoutes = selected?.plan ? selected.plan.shelters : []
+  const warehouses = world?.supply?.warehouses || []
+  const activeDispatches = useMemo(
+    () => (world?.supply?.dispatches || []).filter((d) => d.status === 'en_route' || d.status === 'rerouted'),
+    [world?.supply?.dispatches],
+  )
 
   if (!world) return <div className="map-empty">Loading map</div>
 
   return (
-    <MapContainer bounds={KERALA_BOUNDS} zoomControl={false} className="map">
-      <FitKerala />
+    <MapContainer bounds={KARNATAKA_BOUNDS} zoomControl={false} className="map">
+      <FitKarnataka />
       <TileLayer
         url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
         attribution='Basemap &copy; Esri, HERE, Garmin, OpenStreetMap contributors'
@@ -73,13 +80,29 @@ export default function OpsMap({ world, sensors, incidents, selected, onSelect }
       ))}
 
       {evacRoutes.map((s) => s.path?.length > 1 && (
-        <Polyline key={`e-${s.id}`} positions={s.path.map((c) => pos[c])}
+        <Polyline key={`e-${s.id}`} positions={s.path.map((c) => pos[c]).filter(Boolean)}
           pathOptions={{ color: EVAC, weight: 4, dashArray: '8 6', opacity: 0.9 }} />
       ))}
       {unitRoutes.map((u) => u.path?.length > 1 && (
-        <Polyline key={`u-${u.id}`} positions={u.path.map((c) => pos[c])}
+        <Polyline key={`u-${u.id}`} positions={u.path.map((c) => pos[c]).filter(Boolean)}
           pathOptions={{ color: ROUTE, weight: 5, opacity: 0.85 }}>
           <Tooltip sticky>{u.id} from {u.district}, {Math.round(u.eta_min)} min</Tooltip>
+        </Polyline>
+      ))}
+
+      {activeDispatches.map((d) => d.route_path?.length > 1 && (
+        <Polyline
+          key={`disp-${d.id}`}
+          positions={d.route_path.map((c) => pos[c]).filter(Boolean)}
+          pathOptions={d.status === 'rerouted'
+            ? { color: REROUTE_COLOR, weight: 5, dashArray: '10 6', opacity: 0.95 }
+            : { color: SUPPLY_ROUTE, weight: 4.5, opacity: 0.88 }}
+        >
+          <Tooltip sticky>
+            <strong>{d.id}</strong> ({d.vehicle_id}){d.reroute_count > 0 ? ` — REROUTED x${d.reroute_count}` : ''}<br />
+            {d.quantity} {ITEM_LABEL[d.item_type] || d.item_type}: {d.route_path.join(' → ')}<br />
+            ETA {minutes(d.eta_min)} ({d.routing_source === 'google_routes' ? 'Google Routes' : 'Dijkstra'})
+          </Tooltip>
         </Polyline>
       ))}
 
@@ -125,7 +148,23 @@ export default function OpsMap({ world, sensors, incidents, selected, onSelect }
         </CircleMarker>
       ))}
 
+      {warehouses.map((w) => (
+        <CircleMarker
+          key={w.id}
+          center={[w.lat - 0.055, w.lon - 0.055]}
+          radius={6}
+          pathOptions={{ color: '#fff', weight: 2, fillColor: SUPPLY_ROUTE, fillOpacity: 0.95 }}
+        >
+          <Tooltip>
+            <strong>{w.name}</strong> ({w.id})<br />
+            Water: {w.inventory.water_kits.available} free ({w.inventory.water_kits.reserved} rsv)<br />
+            Food: {w.inventory.food_mres.available} free ({w.inventory.food_mres.reserved} rsv)<br />
+            Medical: {w.inventory.medical_supplies.available} free ({w.inventory.medical_supplies.reserved} rsv)
+          </Tooltip>
+        </CircleMarker>
+      ))}
+
       <FlyTo target={target} />
     </MapContainer>
   )
-}
+})

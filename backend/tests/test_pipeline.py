@@ -29,10 +29,10 @@ async def _noop(kind, payload):
     pass
 
 
-def _incident(level="Red", hazard="flood", district="EKM"):
+def _incident(level="Red", hazard="flood", district="BLR"):
     a = risk.Assessment(hazard, level, 0.5, "test reading")
-    return {"id": "KL-TEST-1", "district": district, "assessment": a.to_dict(), "level": level,
-            "source": "sensor", "sensor": {"station": "Aluva (Periyar)"}}
+    return {"id": "KA-TEST-1", "district": district, "assessment": a.to_dict(), "level": level,
+            "source": "sensor", "sensor": {"station": "Devanahalli"}}
 
 
 @pytest.mark.asyncio
@@ -58,10 +58,10 @@ async def test_yellow_alert_skips_dispatch_agents():
 @pytest.mark.asyncio
 async def test_guardrails_correct_bad_model_output():
     llm = ScriptedLLM({
-        "hazard analyst": {"level": "Green", "summary": "fine", "road_closures": ["TVM-KLM"], "evacuees": 99999},
+        "hazard analyst": {"level": "Green", "summary": "fine", "road_closures": ["BLR-KLB"], "evacuees": 99999},
         "logistics planner": {"shelters": [{"id": "SH-FAKE", "people": 50}], "rescue_units": ["BOAT-ZZZ"],
                               "reasoning": "x"},
-        "medical dispatch": {"ambulances": ["AMB-EKM-02", "AMB-EKM-02", "AMB-NOPE"], "reasoning": "y"},
+        "medical dispatch": {"ambulances": ["AMB-BLR-02", "AMB-BLR-02", "AMB-NOPE"], "reasoning": "y"},
         "incident commander": {"order": "Go."},
     })
     out = await run_incident(_incident(), Deps(World(), llm, _noop))
@@ -69,7 +69,7 @@ async def test_guardrails_correct_bad_model_output():
     # Model tried to downgrade a Red reading: kept at Red.
     assert out["level"] == "Red"
     assert any("Kept Red" in n for n in hazard["notes"])
-    # Closure for a road nowhere near Ernakulam is ignored.
+    # Closure for a road nowhere near Bengaluru is ignored.
     assert out["plan"]["road_closures"] == []
     # Evacuee estimate is clamped into the modelled range.
     assert out["plan"]["evacuees"] < 99999

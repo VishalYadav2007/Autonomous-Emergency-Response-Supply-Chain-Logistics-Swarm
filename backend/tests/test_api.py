@@ -12,8 +12,8 @@ from app.main import app  # noqa: E402
 
 def test_report_and_fetch_incident(tmp_path):
     with TestClient(app) as client:
-        r = client.post("/api/incidents", json={"district": "WYD", "hazard": "landslide", "level": "Red",
-                                                "note": "Slip near Meppadi"})
+        r = client.post("/api/incidents", json={"district": "MGK", "hazard": "landslide", "level": "Red",
+                                                "note": "Slip near Madikeri"})
         assert r.status_code == 201
         inc = r.json()
         assert inc["status"] == "dispatched"
@@ -29,16 +29,16 @@ def test_rejects_unknown_district():
 
 def test_sensor_reading_below_warning_creates_no_incident():
     with TestClient(app) as client:
-        r = client.post("/api/readings", json={"sensor_id": "RG-ALV", "value": 1.0})
+        r = client.post("/api/readings", json={"sensor_id": "RG-MYR", "value": 1.0})
         assert r.status_code == 201
         assert r.json()["incident"] is None
 
 
 def test_closing_road_changes_routes():
     with TestClient(app) as client:
-        r = client.post("/api/roads/EKM-TSR", json={"closed": True})
+        r = client.post("/api/roads/BLR-MYS", json={"closed": True})
         assert r.json()["blocked"] is True
-        client.post("/api/roads/EKM-TSR", json={"closed": False})
+        client.post("/api/roads/BLR-MYS", json={"closed": False})
 
 
 def test_websocket_sends_snapshot_first():
@@ -46,4 +46,4 @@ def test_websocket_sends_snapshot_first():
         with client.websocket_connect("/ws/live") as ws:
             msg = ws.receive_json()
             assert msg["type"] == "snapshot"
-            assert len(msg["world"]["districts"]) == 14
+            assert len(msg["world"]["districts"]) == 12

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { HAZARD_LABEL, time } from '../format'
 
 const FILTERS = ['All', 'Red', 'Orange', 'Yellow']
@@ -9,9 +9,12 @@ function observation(i) {
   return i.report?.note || 'Field report'
 }
 
-export default function IncidentLog({ incidents, selectedId, follow, onSelect, onFollow }) {
+export default memo(function IncidentLog({ incidents, selectedId, follow, onSelect, onFollow }) {
   const [filter, setFilter] = useState('All')
-  const shown = filter === 'All' ? incidents : incidents.filter((i) => i.level === filter)
+  const shown = useMemo(
+    () => (filter === 'All' ? incidents : incidents.filter((i) => i.level === filter)),
+    [incidents, filter],
+  )
 
   return (
     <div className="log">
@@ -24,7 +27,7 @@ export default function IncidentLog({ incidents, selectedId, follow, onSelect, o
       </div>
       <div className="segmented" role="group" aria-label="Filter by alert level">
         {FILTERS.map((f) => (
-          <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>
+          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>
         ))}
       </div>
       <ol className="log-list">
@@ -36,6 +39,7 @@ export default function IncidentLog({ incidents, selectedId, follow, onSelect, o
         {shown.map((i) => (
           <li key={i.id}>
             <button
+              type="button"
               className={`log-item lvl-${i.level}${i.id === selectedId ? ' is-selected' : ''}`}
               onClick={() => onSelect(i.id)}
             >
@@ -57,4 +61,4 @@ export default function IncidentLog({ incidents, selectedId, follow, onSelect, o
       </ol>
     </div>
   )
-}
+})

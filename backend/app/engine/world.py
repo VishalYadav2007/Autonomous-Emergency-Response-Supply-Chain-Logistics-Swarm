@@ -7,8 +7,9 @@ import asyncio
 import time
 from dataclasses import dataclass, asdict
 
-from app.data.kerala import AMBULANCES, DISTRICTS, RESCUE_UNITS, SHELTERS
+from app.data.karnataka import AMBULANCES, DISTRICTS, RESCUE_UNITS, SHELTERS
 from app.engine.routing import RoadNetwork, Route
+from app.engine.supply_state import SupplyState
 
 ON_SCENE_MINUTES = 45
 ROAD_CLOSURE_MINUTES = 240
@@ -66,6 +67,7 @@ class World:
             self.units[uid] = Unit(uid, kind, d)
         self.shelters = {sid: Shelter(sid, name, d, cap, occ) for sid, name, d, cap, occ in SHELTERS}
         self.road_reopen_at: dict[str, float] = {}
+        self.supply = SupplyState(self.scale)
 
     # ---- queries -------------------------------------------------------
     def unit_candidates(self, kind: str, district: str, limit: int = 5) -> list[Candidate]:
@@ -137,6 +139,8 @@ class World:
             if s.occupied > 0 and int(now) % 20 == 0:
                 s.occupied = max(0, s.occupied - max(1, s.occupied // 50))
                 changed = True
+        if self.supply.tick(self.net):
+            changed = True
         return changed
 
     # ---- views ---------------------------------------------------------
@@ -152,6 +156,7 @@ class World:
             "shelter_capacity": cap,
             "shelter_occupied": occ,
             "roads_closed": sum(r.blocked for r in self.net.roads.values()),
+            **self.supply.summary(),
         }
 
     def to_dict(self) -> dict:
@@ -167,5 +172,6 @@ class World:
             "roads": self.net.to_list(),
             "units": units,
             "shelters": [{**asdict(s), "free": s.free} for s in self.shelters.values()],
+            "supply": self.supply.to_dict(),
             "summary": self.summary(),
         }

@@ -23,5 +23,8 @@ export const api = {
   submitReading: (data) => request('/api/readings', { method: 'POST', body: JSON.stringify(data) }),
   setSimulation: (running) => request('/api/simulation', { method: 'POST', body: JSON.stringify({ running }) }),
   setRoad: (id, closed) => request(`/api/roads/${id}`, { method: 'POST', body: JSON.stringify({ closed }) }),
+  createReliefRequest: (data) => request('/api/supply/requests', { method: 'POST', body: JSON.stringify(data) }),
+  triggerHazard: (data) => request('/api/hazards/trigger', { method: 'POST', body: JSON.stringify(data) }),
+  runWatchdog: () => request('/api/supply/watchdog/check', { method: 'POST' }),
   reset: () => request('/api/reset', { method: 'POST' }),
 }
