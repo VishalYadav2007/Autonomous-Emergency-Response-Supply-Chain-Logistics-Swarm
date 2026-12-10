@@ -3,12 +3,17 @@ import asyncio
 import json
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 
 from app.agents.pipeline import Deps, run_incident
-from app.agents.supply_swarm import SwarmDeps, _make_thought, run_relief_request, run_watchdog_sweep
+from app.agents.supply_swarm import (
+    SwarmDeps,
+    _make_thought,
+    run_relief_request,
+    run_watchdog_sweep,
+)
 from app.config import Settings
 from app.data.karnataka import DISTRICTS, SENSORS
 from app.engine import feed, risk
@@ -29,7 +34,7 @@ class Hub:
         for ws in list(self.clients):
             try:
                 await ws.send_text(msg)
-            except Exception:
+            except (WebSocketDisconnect, RuntimeError, OSError):
                 self.clients.discard(ws)
 
 
@@ -73,7 +78,7 @@ class Operations:
     # ---- incidents -----------------------------------------------------
     def _new_incident(self, district: str, assessment: risk.Assessment, source: str, **extra) -> dict:
         self.seq += 1
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return {
             "id": f"KL-{now:%m%d}-{self.seq:04d}",
             "created_at": now.isoformat(timespec="seconds"),
@@ -122,7 +127,7 @@ class Operations:
         a = feed.assess_sensor(sensor, value)
         unit = "m" if sensor["type"] == "river_gauge" else "mm/24h"
         self.readings[sensor["id"]] = {"sensor": sensor["id"], "value": value, "unit": unit, "level": a.level,
-                                       "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                                       "at": datetime.now(UTC).isoformat(timespec="seconds")}
         await self.hub.send("reading", {"reading": self.readings[sensor["id"]]})
         if a.level == "Green":
             return None
@@ -142,7 +147,7 @@ class Operations:
         note: str = "",
         requester: str = "",
     ) -> dict:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         req = {
             "id": self.world.supply.next_request_id(),
             "created_at": now.isoformat(timespec="seconds"),

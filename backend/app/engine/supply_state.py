@@ -1,7 +1,7 @@
 """Supply chain operational state: regional warehouses, supply fleet, and active dispatches."""
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.data.supply_chain import ITEM_TYPES, SUPPLY_FLEET, WAREHOUSES
 from app.engine.routing import RoadNetwork, Route
@@ -41,6 +41,18 @@ class Warehouse:
         released = min(qty, cur)
         self.reserved[item_type] = cur - released
         return released
+
+    def reserve_bundle(self, items: dict[str, int]) -> bool:
+        """Atomically reserve multiple item types; roll back all if any item is short."""
+        taken: list[tuple[str, int]] = []
+        for item_type, qty in items.items():
+            if qty <= 0 or item_type not in ITEM_TYPES or self.available(item_type) < qty:
+                for prev_item, prev_qty in taken:
+                    self.release(prev_item, prev_qty)
+                return False
+            self.reserve(item_type, qty)
+            taken.append((item_type, qty))
+        return True
 
     def fulfill(self, item_type: str, qty: int) -> None:
         if qty <= 0 or item_type not in ITEM_TYPES:
@@ -113,7 +125,7 @@ class SupplyDispatch:
     status: str = "en_route"  # en_route | rerouted | blocked_no_route | delivered
     reroute_count: int = 0
     reroute_history: list[dict] = field(default_factory=list)
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat(timespec="seconds"))
     eta_at: float = 0.0
 
     def to_dict(self, now: float | None = None) -> dict:
@@ -171,12 +183,12 @@ class SupplyState:
 
     def next_request_id(self) -> str:
         self.seq_req += 1
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return f"REQ-{now:%m%d}-{self.seq_req:04d}"
 
     def next_dispatch_id(self) -> str:
         self.seq_disp += 1
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return f"DSP-{now:%m%d}-{self.seq_disp:04d}"
 
     def add_thought(self, thought: dict) -> None:

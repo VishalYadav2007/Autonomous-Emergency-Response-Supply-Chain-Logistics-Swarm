@@ -10,7 +10,8 @@ Agents:
 import json
 import operator
 import time
-from typing import Annotated, Any, Callable, TypedDict
+from collections.abc import Callable
+from typing import Annotated, Any, TypedDict
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, StateGraph
@@ -23,7 +24,7 @@ from app.data.supply_chain import ITEM_TYPES
 
 # Re-export for clean imports in callers and tests.
 _make_thought = make_thought
-__all__ = ["SwarmDeps", "run_relief_request", "run_watchdog_sweep", "_make_thought"]
+__all__ = ["SwarmDeps", "_make_thought", "run_relief_request", "run_watchdog_sweep"]
 
 
 class SupplySwarmState(TypedDict, total=False):
@@ -56,7 +57,7 @@ async def _consult_agent(
     raw = completion.data if completion else None
     try:
         output, summary, reasoning, details = validate(raw)
-    except Exception:
+    except (ValueError, TypeError, KeyError, IndexError):
         output, summary, reasoning, details = validate(None)
     thought = make_thought(
         request_id=request_id,
@@ -155,7 +156,7 @@ def _build_allocations(raw: dict | None, candidates: list[dict], needed: int) ->
     for item in (raw or {}).get("allocations") or []:
         if not isinstance(item, dict):
             continue
-        wid = item.get("warehouse_id")
+        wid = str(item.get("warehouse_id") or "")
         if wid not in by_id or wid in seen or remaining <= 0:
             continue
         try:
@@ -240,6 +241,61 @@ async def inventory_supplier_agent(state: SupplySwarmState, config: RunnableConf
 
 # ------------------------------------------------------------ 3. Routing & Fleet Agent
 
+def _pick_vehicle(wanted: str | None, cands: list[dict], used: set[str]) -> str | None:
+    valid_ids = {c["vehicle_id"] for c in cands}
+    if wanted and wanted in valid_ids and wanted not in used:
+        return wanted
+    return next((c["vehicle_id"] for c in cands if c["vehicle_id"] not in used), None)
+
+
+def _validate_route_assignments(
+    raw: dict | None,
+    allocs: list[dict],
+    route_by_wh: dict[str, dict],
+    fleet_by_wh: dict[str, list[dict]],
+) -> tuple[dict, str, str, dict]:
+    used_vehicles: set[str] = set()
+    assignments: list[dict] = []
+    proposed_map = {
+        str(a["warehouse_id"]): str(a["vehicle_id"])
+        for a in (raw or {}).get("assignments") or []
+        if isinstance(a, dict) and a.get("warehouse_id") and a.get("vehicle_id")
+    }
+    for alloc in allocs:
+        wid = alloc["warehouse_id"]
+        if wid not in route_by_wh:
+            continue
+        chosen = _pick_vehicle(proposed_map.get(wid), fleet_by_wh.get(wid) or [], used_vehicles)
+        if chosen is None:
+            continue
+        used_vehicles.add(chosen)
+        r_info = route_by_wh[wid]
+        assignments.append({
+            "warehouse_id": wid,
+            "warehouse_district": alloc["district"],
+            "quantity": alloc["quantity"],
+            "vehicle_id": chosen,
+            "route": r_info["route"],
+            "routing_source": r_info["source"],
+        })
+    reasoning = (raw or {}).get("reasoning") or (
+        f"Assigned {len(assignments)} supply vehicle(s) along hazard-free Karnataka routes."
+        if assignments
+        else "No available fleet vehicle or safe route found for pending allocations."
+    )
+    summary = (
+        ", ".join(f"{a['vehicle_id']}: {' -> '.join(a['route'].path)} ({a['route'].minutes} min)" for a in assignments)
+        if assignments
+        else "Fleet/route assignment blocked."
+    )
+    return (
+        {"assignments": assignments},
+        summary,
+        str(reasoning),
+        {"routes": [{"vehicle_id": a["vehicle_id"], "path": a["route"].path, "source": a["routing_source"]} for a in assignments]},
+    )
+
+
 async def routing_fleet_agent(state: SupplySwarmState, config: RunnableConfig) -> dict:
     deps = _deps(config)
     req = state["request"]
@@ -270,56 +326,6 @@ async def routing_fleet_agent(state: SupplySwarmState, config: RunnableConfig) -
         },
     }
 
-    def validate(raw: dict | None) -> tuple[dict, str, str, dict]:
-        used_vehicles: set[str] = set()
-        assignments: list[dict] = []
-        proposed_map = {
-            a["warehouse_id"]: a["vehicle_id"]
-            for a in (raw or {}).get("assignments") or []
-            if isinstance(a, dict) and a.get("warehouse_id") and a.get("vehicle_id")
-        }
-
-        for alloc in allocs:
-            wid = alloc["warehouse_id"]
-            if wid not in route_by_wh:
-                continue
-            cands = fleet_by_wh.get(wid) or []
-            valid_ids = {c["vehicle_id"] for c in cands}
-            wanted = proposed_map.get(wid)
-            chosen = wanted if (wanted in valid_ids and wanted not in used_vehicles) else next(
-                (c["vehicle_id"] for c in cands if c["vehicle_id"] not in used_vehicles),
-                None,
-            )
-            if chosen is None:
-                continue
-            used_vehicles.add(chosen)
-            r_info = route_by_wh[wid]
-            assignments.append({
-                "warehouse_id": wid,
-                "warehouse_district": alloc["district"],
-                "quantity": alloc["quantity"],
-                "vehicle_id": chosen,
-                "route": r_info["route"],
-                "routing_source": r_info["source"],
-            })
-
-        reasoning = (raw or {}).get("reasoning") or (
-            f"Assigned {len(assignments)} supply vehicle(s) along hazard-free Karnataka routes."
-            if assignments
-            else "No available fleet vehicle or safe route found for pending allocations."
-        )
-        summary = (
-            ", ".join(f"{a['vehicle_id']}: {' -> '.join(a['route'].path)} ({a['route'].minutes} min)" for a in assignments)
-            if assignments
-            else "Fleet/route assignment blocked."
-        )
-        return (
-            {"assignments": assignments},
-            summary,
-            str(reasoning),
-            {"routes": [{"vehicle_id": a["vehicle_id"], "path": a["route"].path, "source": a["routing_source"]} for a in assignments]},
-        )
-
     out, thought = await _consult_agent(
         deps,
         req["id"],
@@ -329,7 +335,7 @@ async def routing_fleet_agent(state: SupplySwarmState, config: RunnableConfig) -
         sp.ROUTING_FLEET_PROMPT,
         sp.ROUTING_FLEET_SCHEMA,
         facts,
-        validate,
+        lambda raw: _validate_route_assignments(raw, allocs, route_by_wh, fleet_by_wh),
     )
     return {"route_assignments": out["assignments"], "agent_log": [thought]}
 
@@ -381,6 +387,36 @@ def _commit_single_assignment(deps: SwarmDeps, req: dict, a: dict, remaining: in
     return disp.to_dict() if disp is not None else None
 
 
+def _resolve_req_status(allocated: int, needed: int, committed: list[dict], state: SupplySwarmState) -> str:
+    if allocated == needed and committed:
+        return "dispatched"
+    if allocated > 0:
+        return "partial"
+    return "blocked" if (state.get("hazard_report", {}).get("unsafe_roads") and not committed) else "unfulfilled"
+
+
+def _validate_dispatch_note(
+    raw: dict | None,
+    req_status: str,
+    allocated: int,
+    needed: int,
+    item_type: str,
+    target: str,
+    committed: list[dict],
+    conflicts: list[str],
+) -> tuple[dict, str, str, dict]:
+    default_note = (
+        f"Dispatched {allocated}/{needed} {ITEM_TYPES[item_type]} to {DISTRICTS[target]['name']} via "
+        + ", ".join(f"{d['vehicle_id']} from {d['warehouse_id']}" for d in committed)
+        if committed
+        else f"Could not dispatch {ITEM_TYPES[item_type]} to {DISTRICTS[target]['name']}: no reachable stock/fleet."
+    )
+    if conflicts:
+        default_note += f" Conflicts resolved: {'; '.join(conflicts)}."
+    note = str((raw or {}).get("dispatch_note") or default_note)
+    return {"dispatch_note": note}, note, note, {"status": req_status, "allocated": allocated, "conflicts": conflicts}
+
+
 async def dispatch_coordinator_agent(state: SupplySwarmState, config: RunnableConfig) -> dict:
     deps = _deps(config)
     req = state["request"]
@@ -400,12 +436,7 @@ async def dispatch_coordinator_agent(state: SupplySwarmState, config: RunnableCo
 
     allocated = sum(d["quantity"] for d in committed)
     unfulfilled = max(0, needed - allocated)
-    if allocated == needed and committed:
-        req_status = "dispatched"
-    elif allocated > 0:
-        req_status = "partial"
-    else:
-        req_status = "blocked" if (state.get("hazard_report", {}).get("unsafe_roads") and not committed) else "unfulfilled"
+    req_status = _resolve_req_status(allocated, needed, committed, state)
 
     facts = {
         "request": {"id": req["id"], "district": DISTRICTS[target]["name"], "item": ITEM_TYPES[item_type], "requested": needed},
@@ -414,19 +445,6 @@ async def dispatch_coordinator_agent(state: SupplySwarmState, config: RunnableCo
         "unfulfilled": unfulfilled,
         "conflicts": conflicts,
     }
-
-    def validate(raw: dict | None) -> tuple[dict, str, str, dict]:
-        default_note = (
-            f"Dispatched {allocated}/{needed} {ITEM_TYPES[item_type]} to {DISTRICTS[target]['name']} via "
-            + ", ".join(f"{d['vehicle_id']} from {d['warehouse_id']}" for d in committed)
-            if committed
-            else f"Could not dispatch {ITEM_TYPES[item_type]} to {DISTRICTS[target]['name']}: no reachable stock/fleet."
-        )
-        if conflicts:
-            default_note += f" Conflicts resolved: {'; '.join(conflicts)}."
-        note = str((raw or {}).get("dispatch_note") or default_note)
-        return {"dispatch_note": note}, note, note, {"status": req_status, "allocated": allocated, "conflicts": conflicts}
-
     out, thought = await _consult_agent(
         deps,
         req["id"],
@@ -436,7 +454,7 @@ async def dispatch_coordinator_agent(state: SupplySwarmState, config: RunnableCo
         sp.DISPATCH_COORDINATOR_PROMPT,
         sp.COORDINATOR_SCHEMA,
         facts,
-        validate,
+        lambda raw: _validate_dispatch_note(raw, req_status, allocated, needed, item_type, target, committed, conflicts),
     )
 
     req["status"] = req_status

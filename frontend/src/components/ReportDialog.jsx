@@ -1,29 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { useDialogA11y } from '../useDialogA11y'
 
 const HAZARDS = [['flood', 'Flood'], ['landslide', 'Landslide'], ['heavy_rain', 'Heavy rain']]
 const LEVELS = ['Yellow', 'Orange', 'Red']
 
 export default function ReportDialog({ open, onClose, world, sensors, onSubmitted }) {
-  const ref = useRef(null)
   const [mode, setMode] = useState('report')
   const [form, setForm] = useState({ district: 'BLR', hazard: 'flood', level: 'Red', note: '', reporter: '' })
   const [reading, setReading] = useState({ sensor_id: 'RG-MYR', value: '' })
-
   const [formError, setFormError] = useState('')
-
-  useEffect(() => {
-    const d = ref.current
-    if (!d) return
-    if (open && !d.open) d.showModal()
-    if (!open && d.open) d.close()
-  }, [open])
 
   const handleClose = () => {
     setFormError('')
     onClose()
   }
 
+  const ref = useDialogA11y(open, handleClose)
   const sensor = sensors.find((s) => s.id === reading.sensor_id)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
 
@@ -42,15 +35,16 @@ export default function ReportDialog({ open, onClose, world, sensors, onSubmitte
       : api.submitReading({ sensor_id: reading.sensor_id, value: Number(reading.value) }).then((res) => (
         res.incident
           ? { incident: res.incident }
-          : { notice: `Logged ${res.reading.value} ${res.reading.unit} at ${sensor.station}. Below the warning mark, so no incident was opened.` }
+          : { notice: `Logged ${res.reading.value} ${res.reading.unit} at ${sensor?.station || reading.sensor_id}. Below the warning mark, so no incident was opened.` }
       ))
     onSubmitted(pending)
     setForm({ ...form, note: '' })
     setReading({ ...reading, value: '' })
-    onClose()
+    handleClose()
   }
+
   return (
-    <dialog ref={ref} className="dialog" onClose={handleClose} aria-labelledby="report-title">
+    <dialog ref={ref} role="dialog" aria-modal="true" className="dialog" onClose={handleClose} aria-labelledby="report-title">
       <form onSubmit={submit}>
         <header className="dialog-head">
           <h2 id="report-title">Report incident</h2>
@@ -106,7 +100,7 @@ export default function ReportDialog({ open, onClose, world, sensors, onSubmitte
               </select>
             </label>
             <label>{sensor?.type === 'river_gauge' ? 'Water level (m)' : 'Rainfall in last 24 hours (mm)'}
-              <input type="number" step="0.01" min="0" required value={reading.value}
+              <input type="number" step="0.01" min="0" max="1000" required value={reading.value}
                 onChange={(e) => setReading({ ...reading, value: e.target.value })} />
             </label>
             <p className="hint">
@@ -120,7 +114,7 @@ export default function ReportDialog({ open, onClose, world, sensors, onSubmitte
         {formError && <p className="error" role="alert">{formError}</p>}
 
         <footer className="dialog-foot">
-          <button className="btn btn-primary">
+          <button type="submit" className="btn btn-primary">
             {mode === 'report' ? 'Send report' : 'Submit reading'}
           </button>
         </footer>

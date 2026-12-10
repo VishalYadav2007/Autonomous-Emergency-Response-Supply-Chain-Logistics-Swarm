@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo } from 'react'
 import { MapContainer, TileLayer, Polyline, CircleMarker, Circle, Tooltip, useMap } from 'react-leaflet'
 import { ITEM_LABEL, LEVEL_COLOR, HAZARD_LABEL, minutes } from '../format'
+import MapControls from './MapControls'
 
 const KARNATAKA_BOUNDS = [[11.5, 73.8], [17.9, 78.2]]
 const ZONE_RADIUS = { Yellow: 7000, Orange: 11000, Red: 16000 }
@@ -32,7 +33,6 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
     return p
   }, [world])
 
-  // Spread gauges around their district HQ so they don't overlap the district marker.
   const sensorPos = useMemo(() => {
     const count = {}
     return sensors.map((s) => {
@@ -43,17 +43,19 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
     })
   }, [sensors, pos])
 
-  const target = selected && pos[selected.district]
-  const zones = incidents.filter((i) => i.level !== 'Green' && i.status !== 'monitoring').slice(0, 10)
-  const unitRoutes = selected?.plan ? [...selected.plan.ambulances, ...selected.plan.rescue_units] : []
-  const evacRoutes = selected?.plan ? selected.plan.shelters : []
-  const warehouses = world?.supply?.warehouses || []
   const activeDispatches = useMemo(
     () => (world?.supply?.dispatches || []).filter((d) => d.status === 'en_route' || d.status === 'rerouted'),
     [world?.supply?.dispatches],
   )
+  const closedRoads = useMemo(() => (world?.roads || []).filter((r) => r.blocked), [world?.roads])
 
   if (!world) return <div className="map-empty">Loading map</div>
+
+  const target = selected && pos[selected.district]
+  const zones = incidents.filter((i) => i.level !== 'Green' && i.status !== 'monitoring').slice(0, 10)
+  const unitRoutes = selected?.plan ? [...selected.plan.ambulances, ...selected.plan.rescue_units] : []
+  const evacRoutes = selected?.plan ? selected.plan.shelters : []
+  const warehouses = world.supply?.warehouses || []
 
   return (
     <MapContainer bounds={KARNATAKA_BOUNDS} zoomControl={false} className="map">
@@ -71,13 +73,9 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
             ? { color: LEVEL_COLOR.Red, weight: 4, dashArray: '2 7', lineCap: 'round' }
             : { color: '#475569', weight: 2.5, opacity: 0.78 }}
         >
-          <Tooltip sticky>
-            {r.id}: {r.km} km{r.ghat ? ', ghat road' : ''}
-            {r.blocked && <><br /><strong>Closed:</strong> {r.reason}</>}
-          </Tooltip>
+          <Tooltip sticky>{r.id}: {r.km} km{r.ghat ? ', ghat road' : ''}{r.blocked && <><br /><strong>Closed:</strong> {r.reason}</>}</Tooltip>
         </Polyline>
       ))}
-
       {evacRoutes.map((s) => s.path?.length > 1 && (
         <Polyline key={`e-${s.id}`} positions={s.path.map((c) => pos[c]).filter(Boolean)}
           pathOptions={{ color: EVAC, weight: 4, dashArray: '8 6', opacity: 0.9 }} />
@@ -88,15 +86,11 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
           <Tooltip sticky>{u.id} from {u.district}, {Math.round(u.eta_min)} min</Tooltip>
         </Polyline>
       ))}
-
       {activeDispatches.map((d) => d.route_path?.length > 1 && (
-        <Polyline
-          key={`disp-${d.id}`}
-          positions={d.route_path.map((c) => pos[c]).filter(Boolean)}
+        <Polyline key={`disp-${d.id}`} positions={d.route_path.map((c) => pos[c]).filter(Boolean)}
           pathOptions={d.status === 'rerouted'
             ? { color: REROUTE_COLOR, weight: 5, dashArray: '10 6', opacity: 0.95 }
-            : { color: SUPPLY_ROUTE, weight: 4.5, opacity: 0.88 }}
-        >
+            : { color: SUPPLY_ROUTE, weight: 4.5, opacity: 0.88 }}>
           <Tooltip sticky>
             <strong>{d.id}</strong> ({d.vehicle_id}){d.reroute_count > 0 ? ` — REROUTED x${d.reroute_count}` : ''}<br />
             {d.quantity} {ITEM_LABEL[d.item_type] || d.item_type}: {d.route_path.join(' → ')}<br />
@@ -104,56 +98,28 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
           </Tooltip>
         </Polyline>
       ))}
-
       {zones.map((i) => (
-        <Circle
-          key={i.id}
-          center={pos[i.district]}
-          radius={ZONE_RADIUS[i.level] || 6000}
+        <Circle key={i.id} center={pos[i.district]} radius={ZONE_RADIUS[i.level] || 6000}
           eventHandlers={{ click: () => onSelect(i.id) }}
-          pathOptions={{
-            color: LEVEL_COLOR[i.level],
-            fillColor: LEVEL_COLOR[i.level],
-            fillOpacity: selected?.id === i.id ? 0.28 : 0.12,
-            weight: selected?.id === i.id ? 3 : 1,
-          }}
-        >
+          pathOptions={{ color: LEVEL_COLOR[i.level], fillColor: LEVEL_COLOR[i.level], fillOpacity: selected?.id === i.id ? 0.28 : 0.12, weight: selected?.id === i.id ? 3 : 1 }}>
           <Tooltip>{i.id}: {i.level} {HAZARD_LABEL[i.assessment.hazard]?.toLowerCase()}, {i.district_name}</Tooltip>
         </Circle>
       ))}
-
       {sensors.map((s, idx) => (
-        <CircleMarker
-          key={s.id}
-          center={sensorPos[idx]}
-          radius={4.5}
-          pathOptions={{
-            color: '#fff', weight: 1.5, fillOpacity: 1,
-            fillColor: s.latest ? LEVEL_COLOR[s.latest.level] : '#475569',
-          }}
-        >
-          <Tooltip>
-            <strong>{s.station}</strong><br />
-            {s.type === 'river_gauge' ? 'River gauge' : 'Rain gauge'}
-            {s.latest ? `: ${s.latest.value} ${s.latest.unit}` : ': no reading yet'}
-          </Tooltip>
+        <CircleMarker key={s.id} center={sensorPos[idx]} radius={4.5}
+          pathOptions={{ color: '#fff', weight: 1.5, fillOpacity: 1, fillColor: s.latest ? LEVEL_COLOR[s.latest.level] : '#475569' }}>
+          <Tooltip><strong>{s.station}</strong><br />{s.type === 'river_gauge' ? 'River gauge' : 'Rain gauge'}{s.latest ? `: ${s.latest.value} ${s.latest.unit}` : ': no reading yet'}</Tooltip>
         </CircleMarker>
       ))}
-
       {world.districts.map((d) => (
         <CircleMarker key={d.code} center={[d.lat, d.lon]} radius={4}
           pathOptions={{ color: '#0F172A', weight: 1.5, fillColor: '#FFFFFF', fillOpacity: 1 }}>
           <Tooltip permanent direction="right" offset={[6, 0]} className="district-label">{d.name}</Tooltip>
         </CircleMarker>
       ))}
-
       {warehouses.map((w) => (
-        <CircleMarker
-          key={w.id}
-          center={[w.lat - 0.055, w.lon - 0.055]}
-          radius={6}
-          pathOptions={{ color: '#fff', weight: 2, fillColor: SUPPLY_ROUTE, fillOpacity: 0.95 }}
-        >
+        <CircleMarker key={w.id} center={[w.lat - 0.055, w.lon - 0.055]} radius={6}
+          pathOptions={{ color: '#fff', weight: 2, fillColor: SUPPLY_ROUTE, fillOpacity: 0.95 }}>
           <Tooltip>
             <strong>{w.name}</strong> ({w.id})<br />
             Water: {w.inventory.water_kits.available} free ({w.inventory.water_kits.reserved} rsv)<br />
@@ -162,7 +128,7 @@ export default memo(function OpsMap({ world, sensors, incidents, selected, onSel
           </Tooltip>
         </CircleMarker>
       ))}
-
+      <MapControls bounds={KARNATAKA_BOUNDS} zones={zones} closedRoads={closedRoads} activeDispatches={activeDispatches} />
       <FlyTo target={target} />
     </MapContainer>
   )

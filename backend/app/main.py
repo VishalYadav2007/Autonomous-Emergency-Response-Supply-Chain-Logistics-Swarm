@@ -3,26 +3,42 @@ import re
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Path as ApiPath, Query, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi import Path as ApiPath
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.config import settings
 from app.data.karnataka import DISTRICTS, SENSORS
 from app.data.supply_chain import ITEM_TYPES, PRIORITIES
 from app.engine.risk import HAZARDS, LEVELS
+from app.llm.providers import _safe_err
 from app.operations import Operations
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger(__name__)
 
 ops = Operations(settings)
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{2,40}$")
+MAX_BODY_BYTES = 64 * 1024
 
 
 def _clean_text(v: str) -> str:
     return re.sub(r"[\x00-\x1f\x7f]", " ", v).strip()
+
+
+def _parse_origins(raw: str) -> list[str]:
+    origins = [o.strip() for o in raw.split(",") if o.strip() and o.strip() != "*"]
+    return origins or ["http://localhost:5173"]
 
 
 @asynccontextmanager
@@ -35,14 +51,34 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Disaster Response Engine", version="2.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in settings.allowed_origins.split(",") if o.strip()],
+    allow_origins=_parse_origins(settings.allowed_origins),
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
 
 
 @app.middleware("http")
-async def security_headers(request, call_next):
+async def request_size_and_security_headers(request: Request, call_next):
+    cl = request.headers.get("content-length")
+    if cl:
+        try:
+            if int(cl) > MAX_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"error": "payload_too_large", "message": "Request payload exceeds 64 KB limit."},
+                )
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "invalid_content_length", "message": "Invalid Content-Length header."},
+            )
+    if request.method in ("POST", "PUT", "PATCH"):
+        body = await request.body()
+        if len(body) > MAX_BODY_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"error": "payload_too_large", "message": "Request payload exceeds 64 KB limit."},
+            )
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
@@ -50,8 +86,18 @@ async def security_headers(request, call_next):
     return response
 
 
+@app.exception_handler(Exception)
+async def global_exception_handler(_request: Request, exc: Exception):
+    log.error("Unhandled error (%s): %s", type(exc).__name__, _safe_err(exc))
+    return JSONResponse(
+        status_code=500,
+        content={"error": "internal_error", "message": "An unexpected internal error occurred."},
+    )
+
+
 class FieldReport(BaseModel):
-    district: str = Field(min_length=2, max_length=10, description="District code, e.g. BLR")
+    model_config = ConfigDict(extra="forbid")
+    district: str = Field(min_length=2, max_length=10, pattern=r"^[A-Z]{2,6}$", description="District code, e.g. BLR")
     hazard: Literal["flood", "landslide", "heavy_rain"]
     level: Literal["Yellow", "Orange", "Red"]
     note: str = Field(default="", max_length=400)
@@ -64,15 +110,18 @@ class FieldReport(BaseModel):
 
 
 class SensorReading(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     sensor_id: str = Field(min_length=2, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
     value: float = Field(ge=0, le=1000)
 
 
 class SimulationControl(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     running: bool
 
 
 class RoadControl(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     closed: bool
     reason: str = Field(default="Closed by control room", min_length=1, max_length=120)
 
@@ -84,7 +133,8 @@ class RoadControl(BaseModel):
 
 
 class ReliefRequestBody(BaseModel):
-    district: str = Field(min_length=2, max_length=10)
+    model_config = ConfigDict(extra="forbid")
+    district: str = Field(min_length=2, max_length=10, pattern=r"^[A-Z]{2,6}$")
     item_type: Literal["water_kits", "food_mres", "medical_supplies"]
     quantity: int = Field(ge=1, le=5000)
     priority: Literal["critical", "high", "normal"] = "high"
@@ -98,7 +148,8 @@ class ReliefRequestBody(BaseModel):
 
 
 class HazardTriggerBody(BaseModel):
-    district: str = Field(min_length=2, max_length=10)
+    model_config = ConfigDict(extra="forbid")
+    district: str = Field(min_length=2, max_length=10, pattern=r"^[A-Z]{2,6}$")
     hazard: Literal["flood", "landslide", "heavy_rain"] = "flood"
     level: Literal["Yellow", "Orange", "Red"] = "Red"
     road_id: str | None = Field(default=None, min_length=2, max_length=20, pattern=r"^[A-Za-z0-9_-]+$")
@@ -128,7 +179,7 @@ async def snapshot():
 @app.get("/api/incidents")
 async def list_incidents(
     limit: int = Query(50, ge=1, le=200),
-    district: str | None = Query(default=None, max_length=10),
+    district: str | None = Query(default=None, min_length=2, max_length=10, pattern=r"^[A-Z]{2,6}$"),
     level: Literal["Green", "Yellow", "Orange", "Red"] | None = None,
 ):
     if district is not None and district not in DISTRICTS:
@@ -170,8 +221,11 @@ async def control_simulation(body: SimulationControl):
 
 
 @app.post("/api/roads/{road_id}")
-async def control_road(road_id: str, body: RoadControl):
-    if not ID_PATTERN.match(road_id) or road_id not in ops.world.net.roads:
+async def control_road(
+    body: RoadControl,
+    road_id: str = ApiPath(min_length=2, max_length=20, pattern=r"^[A-Za-z0-9_-]+$"),
+):
+    if road_id not in ops.world.net.roads:
         raise HTTPException(404, f"No road {road_id}")
     res = await ops.set_road_status(road_id, body.closed, body.reason)
     return res["road"]

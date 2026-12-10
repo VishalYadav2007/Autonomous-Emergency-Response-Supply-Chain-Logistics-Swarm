@@ -7,16 +7,16 @@ os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 os.environ.setdefault("LLM_MODE", "rules")
 os.environ.setdefault("SIM_AUTOSTART", "false")
 
-import httpx  # noqa: E402
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import httpx
+import pytest
+from fastapi.testclient import TestClient
 
-from app.agents.supply_swarm import SwarmDeps, run_relief_request, run_watchdog_sweep  # noqa: E402
-from app.engine.routing import RoadNetwork  # noqa: E402
-from app.engine.world import World  # noqa: E402
-from app.llm.providers import Completion, GeminiProvider, ProviderError, _safe_err  # noqa: E402
-from app.main import app  # noqa: E402
-from app.services.google_maps import GoogleMapsService  # noqa: E402
+from app.agents.supply_swarm import SwarmDeps, run_relief_request, run_watchdog_sweep
+from app.engine.routing import RoadNetwork
+from app.engine.world import World
+from app.llm.providers import Completion, GeminiProvider, ProviderError, _safe_err
+from app.main import app
+from app.services.google_maps import GoogleMapsService
 
 
 class OfflineLLM:

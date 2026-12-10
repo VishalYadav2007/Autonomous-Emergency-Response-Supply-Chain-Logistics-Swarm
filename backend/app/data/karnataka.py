@@ -5,8 +5,9 @@ distances between district headquarters; travel times assume monsoon driving
 conditions (slower on ghat roads). Gauge thresholds are illustrative values
 chosen to resemble CWC warning / danger levels, not official figures.
 """
+from typing import Any
 
-DISTRICTS = {
+DISTRICTS: dict[str, dict[str, Any]] = {
     "BLR": {"name": "Bengaluru", "lat": 12.9716, "lon": 77.5946, "population": 9621551, "terrain": "plains"},
     "MYS": {"name": "Mysuru", "lat": 12.3091, "lon": 76.6557, "population": 3001132, "terrain": "plains"},
     "MGL": {"name": "Mangaluru", "lat": 12.9141, "lon": 74.8560, "population": 2083628, "terrain": "coastal"},
@@ -39,7 +40,7 @@ ROADS = [
 ]
 
 # River gauges report water level in metres; rain gauges report 24h rainfall in mm.
-SENSORS = [
+SENSORS: list[dict[str, Any]] = [
     {"id": "RG-MYR", "type": "river_gauge", "district": "MYS", "station": "Mysuru (Kaveri)", "warning": 2.5, "danger": 3.5},
     {"id": "RG-NET", "type": "river_gauge", "district": "MGL", "station": "Mangaluru (Netravati)", "warning": 1.6, "danger": 2.4},
     {"id": "RG-KAL", "type": "river_gauge", "district": "KRW", "station": "Karwar (Kali)", "warning": 1.4, "danger": 2.0},

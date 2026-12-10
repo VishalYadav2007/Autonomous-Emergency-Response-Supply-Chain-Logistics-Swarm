@@ -21,7 +21,7 @@ export default memo(function AgentFeed({ thoughts }) {
   return (
     <div className="agent-feed-wrap">
       <div className="feed-head">
-        <h3>Agent Thinking Feed</h3>
+        <h2>Agent Thinking Feed</h2>
         <p className="muted">Live multi-agent coordination, stock matching, and watchdog rerouting</p>
       </div>
       <div className="segmented feed-filters" role="group" aria-label="Filter agent thoughts by role">

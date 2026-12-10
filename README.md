@@ -160,3 +160,14 @@ npm run build
 2. **Submit Relief Need:** Create a relief request specifying supplies, quantity, and target location/zone.
 3. **Observe Swarm Coordination:** Watch the agents evaluate hazards, check and reserve supplier stock, assign a vehicle, and compute a safe route.
 4. **Trigger a Mid-Transit Hazard:** Simulate a new flood or road closure and confirm the watchdog/routing flow adapts the route and logs the update in real time.
+
+---
+
+## Google Services & Fallback Integration
+
+| Service | Module / Symbol | Configuration | Graceful Fallback |
+|---|---|---|---|
+| **Google GenAI (`google-genai`)** | `backend/app/llm/providers.py` (`GeminiProvider`, `LLMRouter`) | `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-3.5-flash-lite`) | Falls back to local Ollama or deterministic rule engine; UI displays a **Fallback mode** badge |
+| **Google Maps Routes API v2 & Places API (New)** | `backend/app/services/google_maps.py` (`GoogleMapsService`) | `GOOGLE_MAPS_API_KEY`, `GOOGLE_ROUTES_TIMEOUT_S` | TTL-cached HTTPS client; falls back to Karnataka `RoadNetwork` Dijkstra routing & static hubs (`Routing fallback` indicator) |
+| **Frontend API / WebSocket Base** | `frontend/src/api.js` | `VITE_API_BASE_URL` (or `VITE_API_URL`) | Defaults to same-origin proxy when bundled or running via Vite dev proxy |
+

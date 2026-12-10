@@ -48,6 +48,7 @@ export default function Resources({ world }) {
 
   return (
     <div className="resources">
+      <h2 className="sr-only">Regional roads, shelters, and response units</h2>
       <section>
         <h3>Road closures</h3>
         {closed.length === 0 && <p className="muted">All monitored highways are open.</p>}

@@ -1,6 +1,7 @@
 import { memo, useState } from 'react'
 import { api } from '../api'
 import { ITEM_LABEL, PRIORITY_LABEL, minutes } from '../format'
+import WarehouseList from './WarehouseList'
 
 const DISPATCH_STATUS = {
   en_route: 'En route',
@@ -13,8 +14,7 @@ function fleetStatus(v) {
   if (v.status === 'available') return 'Available'
   if (v.status === 'blocked') return `Blocked near ${v.target}`
   const m = Math.ceil((v.free_in_s || 0) / 60)
-  const prefix = v.status === 'rerouted' ? 'Rerouted to' : 'En route to'
-  return `${prefix} ${v.target}${m > 0 ? ` (${m} min)` : ''}`
+  return `${v.status === 'rerouted' ? 'Rerouted to' : 'En route to'} ${v.target}${m > 0 ? ` (${m} min)` : ''}`
 }
 
 export default memo(function SupplyPanel({ world, onOpenRequest, onOpenHazard, onToast }) {
@@ -45,21 +45,13 @@ export default memo(function SupplyPanel({ world, onOpenRequest, onOpenHazard, o
 
   return (
     <div className="supply-panel">
+      <h2 className="sr-only">Supply chain and fleet coordination</h2>
       <section aria-label="Supply chain actions">
         <div className="supply-actions">
-          <button type="button" className="btn btn-primary" onClick={onOpenRequest}>
-            Request relief
-          </button>
-          <button type="button" className="btn" onClick={onOpenHazard}>
-            Simulate hazard
-          </button>
-          <button
-            type="button"
-            className="btn btn-quiet"
-            onClick={runWatchdog}
-            disabled={sweeping}
-            aria-label="Run Re-Routing Watchdog check on active dispatches"
-          >
+          <button type="button" className="btn btn-primary" onClick={onOpenRequest}>Request relief</button>
+          <button type="button" className="btn" onClick={onOpenHazard}>Simulate hazard</button>
+          <button type="button" className="btn btn-quiet" onClick={runWatchdog} disabled={sweeping}
+            aria-label="Run Re-Routing Watchdog check on active dispatches">
             {sweeping ? 'Checking...' : 'Watchdog check'}
           </button>
         </div>
@@ -73,38 +65,21 @@ export default memo(function SupplyPanel({ world, onOpenRequest, onOpenHazard, o
           <table className="table">
             <caption>Supply convoy dispatches</caption>
             <thead>
-              <tr>
-                <th scope="col">Convoy</th>
-                <th scope="col">Cargo</th>
-                <th scope="col">Safe Route</th>
-                <th scope="col" className="num">ETA</th>
-              </tr>
+              <tr><th scope="col">Convoy</th><th scope="col">Cargo</th><th scope="col">Safe Route</th><th scope="col" className="num">ETA</th></tr>
             </thead>
             <tbody>
               {dispatches.slice(0, 12).map((d) => (
                 <tr key={d.id} className={d.status === 'rerouted' ? 'is-rerouted' : d.status === 'blocked_no_route' ? 'is-blocked' : ''}>
                   <td>
                     <span className="code">{d.vehicle_id}</span>
-                    <span className={`disp-tag disp-${d.status}`}>
-                      {DISPATCH_STATUS[d.status] || d.status}
-                      {d.reroute_count > 0 ? ` (x${d.reroute_count})` : ''}
-                    </span>
+                    <span className={`disp-tag disp-${d.status}`}>{DISPATCH_STATUS[d.status] || d.status}{d.reroute_count > 0 ? ` (x${d.reroute_count})` : ''}</span>
                   </td>
-                  <td>
-                    {d.quantity} {ITEM_LABEL[d.item_type] || d.item_type}
-                    <span className="sub">{d.warehouse_id} → {d.target_district}</span>
-                  </td>
+                  <td>{d.quantity} {ITEM_LABEL[d.item_type] || d.item_type}<span className="sub">{d.warehouse_id} → {d.target_district}</span></td>
                   <td>
                     <span className="route-path">{d.route_path.join(' → ')}</span>
-                    {d.reroute_history?.length > 0 && (
-                      <span className="sub reroute-note">
-                        {d.reroute_history[d.reroute_history.length - 1].reason}
-                      </span>
-                    )}
+                    {d.reroute_history?.length > 0 && <span className="sub reroute-note">{d.reroute_history[d.reroute_history.length - 1].reason}</span>}
                   </td>
-                  <td className="num">
-                    {d.status === 'delivered' ? 'Done' : d.status === 'blocked_no_route' ? 'Halted' : minutes(d.eta_min)}
-                  </td>
+                  <td className="num">{d.status === 'delivered' ? 'Done' : d.status === 'blocked_no_route' ? 'Halted' : minutes(d.eta_min)}</td>
                 </tr>
               ))}
             </tbody>
@@ -123,10 +98,7 @@ export default memo(function SupplyPanel({ world, onOpenRequest, onOpenHazard, o
                   <span className={`prio-tag prio-${r.priority}`}>{PRIORITY_LABEL[r.priority] || r.priority}</span>
                   <span className={`disp-tag disp-${r.status === 'dispatched' ? 'en_route' : r.status}`}>{r.status}</span>
                 </div>
-                <p>
-                  <strong>{r.quantity} {ITEM_LABEL[r.item_type] || r.item_type}</strong> to {r.district_name}
-                  {' '}({r.allocated_qty}/{r.quantity} allocated)
-                </p>
+                <p><strong>{r.quantity} {ITEM_LABEL[r.item_type] || r.item_type}</strong> to {r.district_name} ({r.allocated_qty}/{r.quantity} allocated)</p>
                 {r.summary_note && <p className="muted">{r.summary_note}</p>}
               </li>
             ))}
@@ -134,48 +106,13 @@ export default memo(function SupplyPanel({ world, onOpenRequest, onOpenHazard, o
         </section>
       )}
 
-      <section aria-labelledby="warehouses-heading">
-        <h3 id="warehouses-heading">Karnataka regional warehouses</h3>
-        <ul className="warehouses">
-          {warehouses.map((w) => (
-            <li key={w.id} className="wh-card">
-              <div className="wh-head">
-                <strong>{w.name}</strong>
-                <span className="code">{w.district}</span>
-              </div>
-              <div className="wh-items">
-                {Object.entries(w.inventory).map(([k, info]) => {
-                  const pct = info.total > 0 ? Math.round((info.available / info.total) * 100) : 0
-                  return (
-                    <div key={k} className="wh-item">
-                      <div className="camp-row">
-                        <span>{ITEM_LABEL[k] || info.label}</span>
-                        <span className="num">{info.available} free ({info.reserved} rsv)</span>
-                      </div>
-                      <div className="bar" role="img" aria-label={`${info.available} of ${info.total} ${info.label} available`}>
-                        <span style={{ width: `${pct}%` }} className={pct < 25 ? 'full' : pct < 50 ? 'high' : ''} />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <WarehouseList warehouses={warehouses} />
 
       <section aria-labelledby="fleet-heading">
         <h3 id="fleet-heading">Supply fleet ({fleet.filter((v) => v.status === 'available').length}/{fleet.length} ready)</h3>
         <table className="table">
           <caption>Supply fleet vehicles</caption>
-          <thead>
-            <tr>
-              <th scope="col">Vehicle</th>
-              <th scope="col">Hub</th>
-              <th scope="col">Cap</th>
-              <th scope="col">Status</th>
-            </tr>
-          </thead>
+          <thead><tr><th scope="col">Vehicle</th><th scope="col">Hub</th><th scope="col" className="num">Cap</th><th scope="col">Status</th></tr></thead>
           <tbody>
             {fleet.map((v) => (
               <tr key={v.id} className={v.status !== 'available' ? 'is-out' : ''}>

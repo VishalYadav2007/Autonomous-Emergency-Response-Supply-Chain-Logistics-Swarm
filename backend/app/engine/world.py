@@ -5,7 +5,7 @@ passes in `seconds_per_sim_minute` real seconds.
 """
 import asyncio
 import time
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 
 from app.data.karnataka import AMBULANCES, DISTRICTS, RESCUE_UNITS, SHELTERS
 from app.engine.routing import RoadNetwork, Route

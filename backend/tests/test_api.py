@@ -5,9 +5,9 @@ os.environ["DATA_DIR"] = tempfile.mkdtemp()
 os.environ["LLM_MODE"] = "rules"
 os.environ["SIM_AUTOSTART"] = "false"
 
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient
 
-from app.main import app  # noqa: E402
+from app.main import app
 
 
 def test_report_and_fetch_incident(tmp_path):
@@ -42,8 +42,7 @@ def test_closing_road_changes_routes():
 
 
 def test_websocket_sends_snapshot_first():
-    with TestClient(app) as client:
-        with client.websocket_connect("/ws/live") as ws:
-            msg = ws.receive_json()
-            assert msg["type"] == "snapshot"
-            assert len(msg["world"]["districts"]) == 12
+    with TestClient(app) as client, client.websocket_connect("/ws/live") as ws:
+        msg = ws.receive_json()
+        assert msg["type"] == "snapshot"
+        assert len(msg["world"]["districts"]) == 12

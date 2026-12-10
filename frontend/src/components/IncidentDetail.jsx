@@ -1,6 +1,5 @@
-import { AGENT_LABEL, HAZARD_LABEL, minutes, providerLabel, seconds, time } from '../format'
-
-const SEQUENCE = ['Hazard analyst', 'Logistics planner', 'Medical officer', 'Incident commander']
+import { HAZARD_LABEL, minutes, time } from '../format'
+import IncidentTrace from './IncidentTrace'
 
 function Observation({ incident }) {
   const s = incident.sensor
@@ -23,69 +22,11 @@ function Observation({ incident }) {
   )
 }
 
-function StepBody({ step }) {
-  const o = step.output || {}
-  if (step.agent === 'Hazard analyst') {
-    return (
-      <>
-        <p>{o.summary}</p>
-        <p className="muted">
-          Level {o.level}, {o.evacuees} people to move
-          {o.road_closures?.length ? `, closing ${o.road_closures.join(' and ')}` : ''}.
-        </p>
-      </>
-    )
-  }
-  if (step.agent === 'Incident commander') {
-    return <p className="muted">Units reserved and camp places booked before the order was issued.</p>
-  }
-  return <p>{o.reasoning}</p>
-}
-
-function Trace({ incident }) {
-  const byAgent = Object.fromEntries(incident.trace.map((s) => [s.agent, s]))
-  const skipped = incident.status !== 'processing' && !byAgent['Logistics planner']
-  return (
-    <ol className="trace">
-      {SEQUENCE.map((agent, idx) => {
-        const step = byAgent[agent]
-        const isSkipped = skipped && (agent === 'Logistics planner' || agent === 'Medical officer')
-        const state = isSkipped ? 'skipped' : step?.status === 'done' ? 'done' : step ? 'running' : 'waiting'
-        return (
-          <li key={agent} className={`step step-${state}`}>
-            <span className="step-no" aria-hidden="true">{idx + 1}</span>
-            <div className="step-main">
-              <div className="step-head">
-                <h4>{AGENT_LABEL[agent]}</h4>
-                <span className="step-meta">
-                  {state === 'done' && <>{providerLabel(step)}, {seconds(step.latency_ms)}</>}
-                  {state === 'running' && 'Working'}
-                  {state === 'waiting' && 'Waiting'}
-                  {state === 'skipped' && 'Not needed'}
-                </span>
-              </div>
-              <p className="step-role">{agent}</p>
-              {state === 'done' && <StepBody step={step} />}
-              {state === 'skipped' && <p className="muted">No dispatch below Orange alert.</p>}
-              {state === 'done' && step.notes?.length > 0 && (
-                <ul className="checks" aria-label="Corrections">
-                  {step.notes.map((n, k) => <li key={k}>{n}</li>)}
-                </ul>
-              )}
-              {state === 'done' && step.errors?.length > 0 && (
-                <p className="fallback">Model unavailable, rule engine answered: {step.errors[0]}</p>
-              )}
-            </div>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
 function Assignments({ plan }) {
-  const units = [...plan.ambulances.map((u) => ({ ...u, role: `Ambulance ${u.grade || ''}`.trim() })),
-    ...plan.rescue_units.map((u) => ({ ...u, role: u.id.startsWith('BOAT') ? 'Rescue boat' : 'Fire and Rescue team' }))]
+  const units = [
+    ...plan.ambulances.map((u) => ({ ...u, role: `Ambulance ${u.grade || ''}`.trim() })),
+    ...plan.rescue_units.map((u) => ({ ...u, role: u.id.startsWith('BOAT') ? 'Rescue boat' : 'Fire and Rescue team' })),
+  ]
   return (
     <>
       {units.length > 0 && (
@@ -143,27 +84,18 @@ export default function IncidentDetail({ incident }) {
         </div>
         <p className="detail-sub">
           {incident.id}, {incident.source === 'sensor' ? 'gauge network' : 'field report'}, {time(incident.created_at)}
-          {incident.total_ms != null && `, decided in ${seconds(incident.total_ms)}`}
+          {incident.total_ms != null && `, decided in ${incident.total_ms < 1000 ? `${incident.total_ms} ms` : `${(incident.total_ms / 1000).toFixed(1)} s`}`}
         </p>
       </header>
-
-      <section>
-        <h3>Observation</h3>
-        <Observation incident={incident} />
-      </section>
-
+      <section><h3>Observation</h3><Observation incident={incident} /></section>
       <section>
         <h3>Dispatch order</h3>
         {processing
-          ? <p className="order order-pending">The response team is working on this incident.</p>
+          ? <p className="order order-pending" aria-live="polite">The response team is working on this incident.</p>
           : <blockquote className="order">{incident.order}</blockquote>}
         {!processing && incident.plan && <Assignments plan={incident.plan} />}
       </section>
-
-      <section>
-        <h3>How the decision was made</h3>
-        <Trace incident={incident} />
-      </section>
+      <section><h3>How the decision was made</h3><IncidentTrace incident={incident} /></section>
     </article>
   )
 }

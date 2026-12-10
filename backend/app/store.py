@@ -2,6 +2,7 @@ import asyncio
 import json
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS incidents (
@@ -40,7 +41,8 @@ class IncidentStore:
             )
 
     def _list(self, limit: int, district: str | None, level: str | None) -> list[dict]:
-        q, args = "SELECT doc FROM incidents WHERE 1=1", []
+        q = "SELECT doc FROM incidents WHERE 1=1"
+        args: list[Any] = []
         if district:
             q += " AND district = ?"
             args.append(district)

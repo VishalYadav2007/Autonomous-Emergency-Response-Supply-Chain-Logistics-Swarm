@@ -69,7 +69,7 @@ def evacuees_estimate(level: str, population: int, score: float) -> int:
     if base == 0:
         return 0
     scale = min(max(population / 2_500_000, 0.6), 1.6)
-    return int(round(base * scale * (1 + score)))
+    return round(base * scale * (1 + score))
 
 
 def ambulances_needed(level: str, hazard: str) -> int:

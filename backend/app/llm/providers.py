@@ -29,10 +29,8 @@ class Completion:
 
 
 def _parse_json(text: str) -> dict:
-    text = text.strip()
-    # Some local models wrap output in <think> blocks or code fences.
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
-    fence = re.search(r"```(?:json)?\s*(.*?)```", text, flags=re.S)
+    text = _clean_text_regex(text.strip())
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, flags=re.DOTALL)
     if fence:
         text = fence.group(1)
     start, end = text.find("{"), text.rfind("}")
@@ -42,6 +40,10 @@ def _parse_json(text: str) -> dict:
         return json.loads(text[start:end + 1])
     except json.JSONDecodeError as e:
         raise ProviderError(f"invalid JSON from model: {e}") from e
+
+
+def _clean_text_regex(text: str) -> str:
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
 
 
 class GeminiProvider:
@@ -65,7 +67,7 @@ class GeminiProvider:
         return bool(self.api_key and self._client is not None)
 
     async def complete(self, system: str, prompt: str, schema: dict | None = None) -> Completion:
-        if not self.configured:
+        if self._client is None or not self.configured:
             raise ProviderError("gemini not configured")
         cfg_kwargs: dict = {
             "system_instruction": system,
@@ -112,6 +114,11 @@ class OllamaProvider:
     def configured(self) -> bool:
         return bool(self.base_url and self.model)
 
+    def _http(self) -> httpx.AsyncClient:
+        if self.client.is_closed:
+            self.client = httpx.AsyncClient(timeout=self.client.timeout)
+        return self.client
+
     async def complete(self, system: str, prompt: str, schema: dict | None = None) -> Completion:
         body = {
             "model": self.model,
@@ -123,7 +130,7 @@ class OllamaProvider:
         }
         t0 = time.perf_counter()
         try:
-            r = await self.client.post(f"{self.base_url}/api/chat", json=body)
+            r = await self._http().post(f"{self.base_url}/api/chat", json=body)
         except httpx.HTTPError as e:
             raise ProviderError(f"ollama unreachable: {e}") from e
         if r.status_code != 200:
@@ -133,14 +140,15 @@ class OllamaProvider:
 
     async def ping(self) -> bool:
         try:
-            r = await self.client.get(f"{self.base_url}/api/tags", timeout=2)
+            r = await self._http().get(f"{self.base_url}/api/tags", timeout=2)
             names = {m["name"] for m in r.json().get("models", [])}
             return self.model in names or f"{self.model}:latest" in names
-        except Exception:
+        except (httpx.HTTPError, ValueError, KeyError, OSError):
             return False
 
     async def close(self) -> None:
-        await self.client.aclose()
+        if not self.client.is_closed:
+            await self.client.aclose()
 
 
 class LLMRouter:
@@ -153,6 +161,9 @@ class LLMRouter:
         self.available: dict[str, bool] = {}
 
     async def refresh(self) -> dict[str, bool]:
+        if self.mode == "rules":
+            self.available = {p.name: False for p in self.providers}
+            return self.available
         for p in self.providers:
             # Skip redundant local Ollama probes when auto mode already has an active primary provider.
             if (
@@ -185,7 +196,7 @@ class LLMRouter:
         return ps[0].name if ps else "rules"
 
     async def complete(self, system: str, prompt: str, schema: dict | None = None) -> tuple[Completion | None, list[str]]:
-        errors = []
+        errors: list[str] = []
         for p in self.order():
             try:
                 return await p.complete(system, prompt, schema), errors

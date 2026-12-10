@@ -29,7 +29,9 @@ class GoogleMapsService:
         self.timeout_s = timeout_s
         self.cache_ttl_s = cache_ttl_s
         self.max_cache = max(16, max_cache)
-        self.client = httpx.AsyncClient(timeout=timeout_s)
+        if not (ROUTES_URL.startswith("https://") and PLACES_URL.startswith("https://")):
+            raise ValueError("Google Maps endpoints must use HTTPS")
+        self.client = httpx.AsyncClient(timeout=httpx.Timeout(timeout_s))
         self._route_cache: dict[tuple, tuple[float, float, float]] = {}
         self._places_cache: dict[str, tuple[float, list[dict]]] = {}
 
@@ -50,27 +52,15 @@ class GoogleMapsService:
             "routes_cached": len(self._route_cache),
         }
 
-    async def compute_route(self, net: RoadNetwork, origin: str, dest: str) -> ComputedRoute | None:
-        base = net.shortest_path(origin, dest)
-        if base is None:
-            return None
-        if origin == dest:
-            return ComputedRoute(base, "local")
-        if not self.configured:
-            return ComputedRoute(base, "dijkstra")
+    def _http(self) -> httpx.AsyncClient:
+        if self.client.is_closed:
+            self.client = httpx.AsyncClient(timeout=httpx.Timeout(self.timeout_s))
+        return self.client
 
-        cache_key = (origin, dest, tuple(base.path))
-        now = time.monotonic()
-        cached = self._route_cache.get(cache_key)
-        if cached and (now - cached[0]) < self.cache_ttl_s:
-            _, km, minutes = cached
-            return ComputedRoute(Route(base.path, km, minutes, base.roads), "google_routes")
-
-        o_info = DISTRICTS.get(origin)
-        d_info = DISTRICTS.get(dest)
+    async def _fetch_google_route(self, base: Route, origin: str, dest: str) -> tuple[float, float] | None:
+        o_info, d_info = DISTRICTS.get(origin), DISTRICTS.get(dest)
         if not o_info or not d_info:
-            return ComputedRoute(base, "dijkstra")
-
+            return None
         intermediates = [
             {"location": {"latLng": {"latitude": DISTRICTS[c]["lat"], "longitude": DISTRICTS[c]["lon"]}}}
             for c in base.path[1:-1]
@@ -84,31 +74,46 @@ class GoogleMapsService:
         }
         if intermediates:
             body["intermediates"] = intermediates
-
         try:
-            resp = await self.client.post(
+            resp = await self._http().post(
                 ROUTES_URL,
                 json=body,
-                headers={
-                    "X-Goog-Api-Key": self.api_key,
-                    "X-Goog-FieldMask": "routes.duration,routes.distanceMeters",
-                },
+                headers={"X-Goog-Api-Key": self.api_key, "X-Goog-FieldMask": "routes.duration,routes.distanceMeters"},
             )
             if resp.status_code != 200:
                 log.warning("Google Routes HTTP %s; falling back to Dijkstra", resp.status_code)
-                return ComputedRoute(base, "dijkstra")
+                return None
             routes = resp.json().get("routes") or []
             if not routes:
-                return ComputedRoute(base, "dijkstra")
+                return None
             dist_m = float(routes[0].get("distanceMeters", base.km * 1000))
             dur_str = str(routes[0].get("duration", "0s")).rstrip("s")
-            minutes = round(max(float(dur_str) / 60.0, 1.0), 1)
-            km = round(dist_m / 1000.0, 1)
-            self._put_cache(self._route_cache, cache_key, (now, km, minutes))
-            return ComputedRoute(Route(base.path, km, minutes, base.roads), "google_routes")
-        except Exception as exc:
+            return round(dist_m / 1000.0, 1), round(max(float(dur_str) / 60.0, 1.0), 1)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             log.warning("Google Routes error (%s); falling back to Dijkstra", type(exc).__name__)
+            return None
+
+    async def compute_route(self, net: RoadNetwork, origin: str, dest: str) -> ComputedRoute | None:
+        base = net.shortest_path(origin, dest)
+        if base is None:
+            return None
+        if origin == dest:
+            return ComputedRoute(base, "local")
+        if not self.configured:
             return ComputedRoute(base, "dijkstra")
+
+        cache_key = (origin, dest, tuple(base.path))
+        now = time.monotonic()
+        cached = self._route_cache.get(cache_key)
+        if cached and (now - cached[0]) < self.cache_ttl_s:
+            return ComputedRoute(Route(base.path, cached[1], cached[2], base.roads), "google_routes")
+
+        fetched = await self._fetch_google_route(base, origin, dest)
+        if fetched is None:
+            return ComputedRoute(base, "dijkstra")
+        km, minutes = fetched
+        self._put_cache(self._route_cache, cache_key, (now, km, minutes))
+        return ComputedRoute(Route(base.path, km, minutes, base.roads), "google_routes")
 
     async def search_places(self, query: str, max_results: int = 3) -> list[dict]:
         """Optional Places API lookup for Karnataka emergency hubs with caching."""
@@ -120,7 +125,7 @@ class GoogleMapsService:
         if cached and (now - cached[0]) < self.cache_ttl_s:
             return cached[1]
         try:
-            resp = await self.client.post(
+            resp = await self._http().post(
                 PLACES_URL,
                 json={"textQuery": f"{clean} Karnataka India", "maxResultCount": max(1, min(max_results, 5))},
                 headers={
@@ -141,8 +146,9 @@ class GoogleMapsService:
             ]
             self._put_cache(self._places_cache, clean, (now, places))
             return places
-        except Exception:
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
             return []
 
     async def close(self) -> None:
-        await self.client.aclose()
+        if not self.client.is_closed:
+            await self.client.aclose()

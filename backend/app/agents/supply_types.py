@@ -1,8 +1,8 @@
 """Shared types and thought-logging helpers for the multi-agent supply swarm."""
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Awaitable, Callable
+from datetime import UTC, datetime
 
 from app.engine.world import World
 from app.llm.providers import LLMRouter
@@ -34,7 +34,7 @@ def make_thought(
     """Create a structured Agent Thinking Feed entry."""
     return {
         "id": f"TH-{uuid.uuid4().hex[:8]}",
-        "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
         "request_id": request_id,
         "agent": agent,
         "role": role,
